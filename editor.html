@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Редактор данных — Школьная лига</title>
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/editor.css">
+</head>
+<body class="editor-body">
+  <header class="editor-head">
+    <div class="container editor-head__inner">
+      <a class="brand" href="index.html" aria-label="На главную">
+        <span class="brand__mark">ШЛ</span>
+        <span class="brand__text" data-site-name>Школьная лига</span>
+      </a>
+
+      <div class="editor-head__actions">
+        <a class="btn btn--ghost btn--sm" href="index.html">Открыть сайт</a>
+        <button class="btn btn--ghost btn--sm" type="button" data-action="copy-json">Скопировать JSON</button>
+        <button class="btn btn--ghost btn--sm" type="button" data-action="import">Импорт</button>
+        <button class="btn btn--primary btn--sm" type="button" data-action="download">Скачать site.json</button>
+        <input type="file" id="importInput" accept=".json,application/json" hidden>
+      </div>
+    </div>
+  </header>
+
+  <main class="editor-page">
+    <div class="container">
+      <div class="editor-title">
+        <div>
+          <span class="eyebrow">Статическая версия</span>
+          <h1>Редактор данных</h1>
+          <p class="muted">Меняйте тексты, команды и счёт. Затем скачайте <code>site.json</code> и замените файл <code>docs/data/site.json</code> в репозитории.</p>
+        </div>
+        <div class="editor-status" id="statusBox">
+          <span id="saveState">Загрузка…</span>
+        </div>
+      </div>
+
+      <div class="editor-banner" id="draftBanner" hidden>
+        <span>Открыт черновик, сохранённый в этом браузере.</span>
+        <button class="btn btn--ghost btn--sm" type="button" data-action="reset-draft">Вернуть опубликованные данные</button>
+      </div>
+
+      <details class="panel editor-help">
+        <summary>Как опубликовать изменения на GitHub Pages</summary>
+        <div class="panel__body">
+          <ol class="editor-steps">
+            <li>Нажмите <b>«Скачать site.json»</b> вверху страницы.</li>
+            <li>В репозитории замените файл <code>docs/data/site.json</code> скачанным.</li>
+            <li>Сделайте commit и push в ветку <code>main</code>.</li>
+            <li>Через 1–2 минуты GitHub Pages обновит сайт. Если нет — проверьте вкладку Actions.</li>
+          </ol>
+          <p class="small muted">Первый запуск: в настройках репозитория → Pages → Source: «Deploy from a branch», ветка <code>main</code>, папка <code>/docs</code>. Telegram для заявок укажите в поле «Telegram для заявок».</p>
+        </div>
+      </details>
+
+      <div class="editor-tabs" id="editorTabs" role="tablist">
+        <button type="button" data-view="site" class="is-active">Сайт и тексты</button>
+        <button type="button" data-view="tournaments">Турниры и сетки</button>
+      </div>
+
+      <section id="viewSite">
+        <form class="panel settings-form" id="siteForm" autocomplete="off">
+          <div class="panel__head">
+            <h2>Тексты сайта</h2>
+            <p>Изменения сразу видны в предпросмотре после скачивания файла. Черновик автоматически сохраняется в браузере.</p>
+          </div>
+          <div class="panel__body">
+            <div class="editor-grid">
+              <div class="field">
+                <label for="siteName">Название сайта</label>
+                <input class="input" id="siteName" data-site-field="siteName" maxlength="40" required>
+              </div>
+              <div class="field">
+                <label for="tagline">Подпись под названием</label>
+                <input class="input" id="tagline" data-site-field="tagline" maxlength="90" required>
+              </div>
+              <div class="field editor-span">
+                <label for="heroEyebrow">Надзаголовок на главной</label>
+                <input class="input" id="heroEyebrow" data-site-field="heroEyebrow" maxlength="90">
+              </div>
+              <div class="field editor-span">
+                <label for="heroTitle">Главный заголовок</label>
+                <textarea class="textarea" id="heroTitle" data-site-field="heroTitle" rows="2" required></textarea>
+                <span class="field__hint">Каждая новая строка — перенос на главной.</span>
+              </div>
+              <div class="field editor-span">
+                <label for="heroLead">Описание под заголовком</label>
+                <textarea class="textarea" id="heroLead" data-site-field="heroLead" rows="3" required></textarea>
+              </div>
+              <div class="field editor-span">
+                <label for="registrationNote">Текст на странице регистрации</label>
+                <textarea class="textarea" id="registrationNote" data-site-field="registrationNote" rows="2"></textarea>
+              </div>
+              <div class="field">
+                <label for="ctaTitle">Заголовок блока «Подать заявку»</label>
+                <input class="input" id="ctaTitle" data-site-field="ctaTitle" maxlength="100">
+              </div>
+              <div class="field">
+                <label for="rulesTitle">Заголовок правил</label>
+                <input class="input" id="rulesTitle" data-site-field="rulesTitle" maxlength="100">
+              </div>
+              <div class="field editor-span">
+                <label for="ctaText">Текст блока «Подать заявку»</label>
+                <textarea class="textarea" id="ctaText" data-site-field="ctaText" rows="2"></textarea>
+              </div>
+              <div class="field">
+                <label for="contact">Контакты организатора</label>
+                <input class="input" id="contact" data-site-field="contact" maxlength="200" placeholder="Кабинет 204, телефон или @nickname">
+              </div>
+              <div class="field">
+                <label for="telegram">Telegram для заявок</label>
+                <input class="input" id="telegram" data-site-field="telegram" maxlength="64" placeholder="username без @">
+                <span class="field__hint">Сюда откроется чат после заполнения формы.</span>
+              </div>
+              <div class="field editor-span">
+                <label for="rules">Правила турнира</label>
+                <textarea class="textarea" id="rules" data-site-field="rules" rows="7"></textarea>
+                <span class="field__hint">Одна строка — один пункт. Пустые строки пропускаются.</span>
+              </div>
+              <div class="field editor-span">
+                <label for="footerNote">Подпись в подвале</label>
+                <textarea class="textarea" id="footerNote" data-site-field="footerNote" rows="2"></textarea>
+              </div>
+            </div>
+          </div>
+        </form>
+      </section>
+
+      <section id="viewTournaments" hidden>
+        <div class="editor-toolbar">
+          <button class="btn btn--primary" type="button" data-action="add-tournament">Новый турнир</button>
+          <p class="small muted">Добавьте команды, соберите сетку и укажите счёт. Победитель автоматически переходит в следующий раунд.</p>
+        </div>
+        <div id="tournamentList"></div>
+      </section>
+    </div>
+  </main>
+
+  <div class="toast-stack" id="toastStack"></div>
+
+  <script src="js/app.js"></script>
+  <script src="js/editor.js"></script>
+</body>
+</html>

@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Школьная лига — турниры по CS 2 и Dota 2</title>
+  <meta name="description" content="Школьные турниры по CS 2 и Dota 2. Заявка на сайте, плей-офф, турнирная сетка, составы команд и результаты матчей.">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="container site-header__inner">
+      <a class="brand" href="index.html" aria-label="Школьная лига — на главную">
+        <span class="brand__mark">ШЛ</span>
+        <span class="brand__text" data-site-name>Школьная лига</span>
+      </a>
+
+      <nav class="site-nav" id="siteNav">
+        <a href="#tournaments">Турниры</a>
+        <a href="#how">Как участвовать</a>
+        <a href="#rules">Правила</a>
+        <a href="bracket.html">Сетка</a>
+        <a class="site-nav__register" href="register.html">Регистрация</a>
+      </nav>
+
+      <a class="btn btn--primary btn--sm header-cta" href="register.html">Подать заявку</a>
+
+      <button class="nav-toggle" type="button" aria-label="Открыть меню" aria-expanded="false">
+        <span></span><span></span><span></span>
+      </button>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="container hero__inner">
+        <div class="hero__content">
+          <span class="eyebrow" id="heroEyebrow">Сезон 2026 · регистрация открыта</span>
+          <h1 id="heroTitle">Турниры школ<br>по <span class="grad">CS 2</span> и <span class="grad">Dota 2</span></h1>
+          <p class="hero__lead" id="heroLead">
+            Соберите команду, подайте заявку на сайте и играйте в плей-офф.
+            Сетка, составы и результаты обновляются здесь же — без чатов и таблиц вручную.
+          </p>
+          <div class="hero__actions">
+            <a class="btn btn--primary btn--lg" href="register.html">Подать заявку</a>
+            <a class="btn btn--ghost btn--lg" href="#tournaments">Смотреть турниры</a>
+          </div>
+        </div>
+
+        <aside class="hero-aside" aria-label="Турниры с открытой регистрацией">
+          <div class="hero-aside__head">
+            <span>Открыта регистрация</span>
+            <span id="heroAsideCount">—</span>
+          </div>
+          <div class="hero-aside__body" id="heroAsideBody">
+            <p class="small muted">Загрузка турниров…</p>
+          </div>
+          <div class="hero-aside__foot">
+            <a href="register.html">Заполнить заявку →</a>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <section class="section section--tight">
+      <div class="container">
+        <div class="stats-strip">
+          <div class="stat">
+            <div class="stat__value" id="statTeams">—</div>
+            <div class="stat__label">Команд зарегистрировано</div>
+          </div>
+          <div class="stat">
+            <div class="stat__value" id="statTournaments">—</div>
+            <div class="stat__label">Турниров в сезоне</div>
+          </div>
+          <div class="stat">
+            <div class="stat__value" id="statMatches">—</div>
+            <div class="stat__label">Матчей сыграно</div>
+          </div>
+          <div class="stat">
+            <div class="stat__value">2</div>
+            <div class="stat__label">Дисциплины сезона</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="tournaments">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <span class="eyebrow">Турниры</span>
+            <h2>Сетки сезона</h2>
+          </div>
+          <p>CS 2 и Dota 2 играются отдельно. В каждой дисциплине — плей-офф на вылет; формат матчей указан на карточке турнира.</p>
+        </div>
+        <div class="tournament-grid" id="tournamentGrid">
+          <div class="skeleton"></div>
+          <div class="skeleton"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="how">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <span class="eyebrow">Регистрация</span>
+            <h2>Как подать заявку</h2>
+          </div>
+          <p>Понадобится название команды, пять игроков основного состава, капитан и школа. Заявку отправляет капитан.</p>
+        </div>
+        <div class="steps">
+          <article class="step-card">
+            <span class="step-card__num">01</span>
+            <h3>Выберите турнир</h3>
+            <p>Откройте форму регистрации. В списке видны только турниры, где набор ещё идёт.</p>
+          </article>
+          <article class="step-card">
+            <span class="step-card__num">02</span>
+            <h3>Заполните состав</h3>
+            <p>Название, пять игроков, до трёх запасных, контакт капитана и школа с классом.</p>
+          </article>
+          <article class="step-card">
+            <span class="step-card__num">03</span>
+            <h3>Отправьте в Telegram</h3>
+            <p>Сайт соберёт заявку в готовый текст и откроет чат с организатором. Останется вставить и отправить.</p>
+          </article>
+          <article class="step-card">
+            <span class="step-card__num">04</span>
+            <h3>Играйте по сетке</h3>
+            <p>После жеребьёвки сетка появится на сайте. Счёт и победителей вносит организатор.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="rules">
+      <div class="container info-split">
+        <div class="rules-card">
+          <span class="eyebrow">Регламент</span>
+          <h2 id="rulesTitle">Коротко о правилах</h2>
+          <ul class="rules-list" id="rulesList">
+            <li>Состав — 5 основных игроков и до 2 запасных. Все игроки учатся в одной школе.</li>
+            <li>Заявку отправляет капитан команды. Дубли команд с одинаковыми названиями не принимаются.</li>
+            <li>CS 2: матчи первой стадии — Bo1, финал — Bo3. Dota 2: плей-офф Bo3, финал Bo5.</li>
+            <li>Организатор может изменить формат матча и состав участников до начала игры.</li>
+            <li>Результат матча засчитывается после подтверждения организатором. Неявка — техническое поражение.</li>
+            <li>Расписание матчей публикуется на сайте и в школьном чате турнира.</li>
+          </ul>
+        </div>
+        <div class="cta-card">
+          <svg class="cta-card__trophy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0V4Z"/><path d="M7 6H4v1a4 4 0 0 0 4 4"/><path d="M17 6h3v1a4 4 0 0 1-4 4"/></svg>
+          <div>
+            <h3 id="ctaTitle">Заявка занимает пару минут</h3>
+            <p id="ctaText">Выберите турнир и заполните форму. Если что-то не получается — напишите организатору, он поможет с заявкой.</p>
+          </div>
+          <a class="btn btn--primary btn--block" href="register.html">Подать заявку</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container site-footer__inner">
+      <div>
+        <strong data-site-name>Школьная лига</strong> · <span data-site-tagline>турниры по CS 2 и Dota 2</span>
+        <div class="small" id="footerNote">Заявки принимаются на сайте. Статус — по номеру заявки.</div>
+        <div class="small" data-site-contact hidden></div>
+      </div>
+      <div class="site-footer__links">
+        <a href="#tournaments">Турниры</a>
+        <a href="register.html">Регистрация</a>
+        <a href="bracket.html">Сетка</a>
+        <a href="editor.html">Редактор данных</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="js/app.js"></script>
+  <script src="js/home.js"></script>
+</body>
+</html>

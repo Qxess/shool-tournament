@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="8" fill="#09090a"/>
+  <rect x="1" y="1" width="62" height="62" rx="7" fill="none" stroke="#ffcf00" stroke-opacity=".35"/>
+  <rect x="8" y="8" width="48" height="48" rx="4" fill="#ffcf00"/>
+  <text x="32" y="43" text-anchor="middle" font-family="Bahnschrift, 'Arial Narrow', Arial, sans-serif" font-size="25" font-weight="700" fill="#09090a">ШЛ</text>
+</svg>
