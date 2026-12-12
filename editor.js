@@ -1,0 +1,1164 @@
+/* Редактор статического site.json: тексты, турниры, команды и сетки. */
+(function () {
+  const STORAGE_KEY = 'sa_static_editor_v1';
+  const AUTH_KEY = 'sa_admin_auth';
+  const ADMIN_PASSWORD_HASH = '2030019012607682';
+
+  const DEFAULT_SITE = {
+    siteName: 'Лига школы №149',
+    tagline: 'внутренние турниры · Красноярск',
+    heroEyebrow: 'Школа №149 · Красноярск · сезон 2026',
+    heroTitle: 'Турниры школы №149\nпо CS 2 и Dota 2',
+    heroLead:
+      'Внутренняя лига школы №149 в Красноярске. Соберите команду, подайте заявку на сайте и играйте в плей-офф. Сетка, составы и результаты обновляются здесь же.',
+    registrationNote:
+      'Заявку отправляет капитан. Организатор проверит состав и классы игроков, после одобрения команда появится в списке участников и попадёт в жеребьёвку.',
+    rulesTitle: 'Коротко о правилах',
+    rules: [
+      'Состав — 5 основных игроков и до 3 запасных. У каждого игрока указывается никнейм и класс.',
+      'Заявку отправляет капитан команды. Участвуют только ученики школы №149; дубли названий не принимаются.',
+      'CS 2: матчи первой стадии — Bo1, финал — Bo3. Dota 2: плей-офф Bo3, финал Bo5.',
+      'Организатор может изменить формат матча и состав участников до начала игры.',
+      'Результат матча засчитывается после подтверждения организатором. Неявка — техническое поражение.',
+      'Расписание матчей публикуется на сайте и в чате турнира школы №149.'
+    ],
+    ctaTitle: 'Заявка занимает пару минут',
+    ctaText:
+      'Выберите турнир и заполните форму. Если что-то не получается — напишите организатору школы №149, он поможет с заявкой.',
+    contact: '',
+    telegram: '',
+    botLink: '',
+    botToken: '',
+    botChatId: '',
+    footerNote: 'Внутренние турниры школы №149, Красноярск. Организатор свяжется с капитаном команды.'
+  };
+
+  const state = {
+    data: null,
+    view: 'site',
+    openIds: new Set(),
+    initialized: false,
+    dirty: false
+  };
+
+  const ui = {
+    list: document.getElementById('tournamentList'),
+    status: document.getElementById('saveState'),
+    statusBox: document.getElementById('statusBox'),
+    banner: document.getElementById('draftBanner'),
+    importInput: document.getElementById('importInput'),
+    viewSite: document.getElementById('viewSite'),
+    viewTournaments: document.getElementById('viewTournaments'),
+    tabs: document.getElementById('editorTabs'),
+    loginGate: document.getElementById('loginGate'),
+    loginForm: document.getElementById('loginForm'),
+    loginError: document.getElementById('loginError'),
+    password: document.getElementById('adminPassword'),
+    botStatus: document.getElementById('botStatus')
+  };
+
+  let draftTimer = null;
+
+  /* ------------------------------------------------------------------ */
+  /* Вспомогательные функции                                             */
+  /* ------------------------------------------------------------------ */
+
+  function esc(value) {
+    return App.esc(value);
+  }
+
+  function newId(prefix) {
+    if (typeof crypto !== 'undefined' && crypto.randomUUID) {
+      return `${prefix}_${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`;
+    }
+    return `${prefix}_${Math.random().toString(16).slice(2, 14)}`;
+  }
+
+  function passwordHash(value) {
+    const text = String(value || '');
+    let h1 = 0xdeadbeef;
+    let h2 = 0x41c6ce57;
+    for (let index = 0; index < text.length; index += 1) {
+      const code = text.charCodeAt(index);
+      h1 = Math.imul(h1 ^ code, 2654435761);
+      h2 = Math.imul(h2 ^ code, 1597334677);
+    }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+    return String(4294967296 * (2097151 & h2) + (h1 >>> 0));
+  }
+
+  function isAuthenticated() {
+    try {
+      return sessionStorage.getItem(AUTH_KEY) === '1';
+    } catch {
+      return false;
+    }
+  }
+
+  function rememberAuthentication() {
+    try {
+      sessionStorage.setItem(AUTH_KEY, '1');
+    } catch {
+      // Приватный режим может запрещать sessionStorage — пускаем без запоминания.
+    }
+  }
+
+  function defaultBestOf(game, round, totalRounds) {
+    const isFinal = round === totalRounds - 1;
+    if (game === 'dota') return isFinal ? 5 : 3;
+    return isFinal ? 3 : 1;
+  }
+
+  function seedOrder(size) {
+    let order = [1, 2];
+    while (order.length < size) {
+      const len = order.length;
+      const next = [];
+      for (const seed of order) next.push(seed, 2 * len + 1 - seed);
+      order = next;
+    }
+    return order.slice(0, size);
+  }
+
+  function recalc(tournament) {
+    const matches = (tournament.matches || []).slice().sort((a, b) => a.round - b.round || a.index - b.index);
+    if (!matches.length) {
+      tournament.matches = [];
+      return;
+    }
+
+    const maxRound = matches.reduce((acc, match) => Math.max(acc, match.round), 0);
+    const byKey = new Map(matches.map((match) => [`${match.round}:${match.index}`, match]));
+    const roundSizes = [];
+    for (const match of matches) {
+      roundSizes[match.round] = Math.max(roundSizes[match.round] || 0, match.index + 1);
+    }
+
+    for (let round = 0; round <= maxRound; round += 1) {
+      const count = roundSizes[round] || 0;
+      for (let index = 0; index < count; index += 1) {
+        const match = byKey.get(`${round}:${index}`);
+        if (!match) continue;
+
+        if (round > 0) {
+          const previousA = byKey.get(`${round - 1}:${index * 2}`);
+          const previousB = byKey.get(`${round - 1}:${index * 2 + 1}`);
+          match.team1Id = previousA?.winnerId ?? null;
+          match.team2Id = previousB?.winnerId ?? null;
+        }
+
+        if (match.winnerId && match.winnerId !== match.team1Id && match.winnerId !== match.team2Id) {
+          match.winnerId = null;
+          match.score1 = null;
+          match.score2 = null;
+        }
+
+        if (round === 0 && !match.winnerId) {
+          if (match.team1Id && !match.team2Id) {
+            match.winnerId = match.team1Id;
+            match.score1 = null;
+            match.score2 = null;
+          } else if (!match.team1Id && match.team2Id) {
+            match.winnerId = match.team2Id;
+            match.score1 = null;
+            match.score2 = null;
+          }
+        }
+      }
+    }
+
+    tournament.matches = matches;
+
+    const final = byKey.get(`${maxRound}:0`);
+    if (final?.winnerId) tournament.status = 'finished';
+    else if (tournament.status === 'finished') tournament.status = 'live';
+  }
+
+  function normalizeTeam(team) {
+    return {
+      id: team?.id || newId('team'),
+      name: String(team?.name || 'Без названия').trim() || 'Без названия',
+      school: String(team?.school || '').trim(),
+      players: Array.isArray(team?.players)
+        ? team.players.map((player) => String(player).trim()).filter(Boolean)
+        : []
+    };
+  }
+
+  function normalizeMatch(match) {
+    const score1 = match?.score1 === null || match?.score1 === undefined ? null : Number(match.score1);
+    const score2 = match?.score2 === null || match?.score2 === undefined ? null : Number(match.score2);
+    return {
+      id: match?.id || newId('match'),
+      round: Number(match?.round) || 0,
+      index: Number(match?.index) || 0,
+      bestOf: [1, 3, 5, 7].includes(Number(match?.bestOf)) ? Number(match.bestOf) : 1,
+      team1Id: match?.team1Id || null,
+      team2Id: match?.team2Id || null,
+      score1: Number.isFinite(score1) ? score1 : null,
+      score2: Number.isFinite(score2) ? score2 : null,
+      winnerId: match?.winnerId || null
+    };
+  }
+
+  function normalizeTournament(raw) {
+    const tournament = {
+      id: raw?.id || newId('t'),
+      name: String(raw?.name || 'Новый турнир').trim() || 'Новый турнир',
+      game: raw?.game === 'dota' ? 'dota' : 'cs',
+      status: ['open', 'live', 'finished'].includes(raw?.status) ? raw.status : 'open',
+      size: raw?.size || null,
+      description: String(raw?.description || ''),
+      createdAt: raw?.createdAt || new Date().toISOString(),
+      teams: (Array.isArray(raw?.teams) ? raw.teams : []).map(normalizeTeam),
+      matches: (Array.isArray(raw?.matches) ? raw.matches : []).map(normalizeMatch)
+    };
+    recalc(tournament);
+    return tournament;
+  }
+
+  function normalizeData(raw) {
+    const site = { ...DEFAULT_SITE, ...(raw?.site || {}) };
+    site.rules = Array.isArray(site.rules)
+      ? site.rules.map((rule) => String(rule)).filter(Boolean)
+      : String(site.rules || '').split(/\r?\n/).map((rule) => rule.trim()).filter(Boolean);
+    site.telegram = String(site.telegram || '').replace(/^@/, '').trim();
+    site.botLink = String(site.botLink || '').trim();
+    site.botToken = String(site.botToken || '').trim();
+    site.botChatId = String(site.botChatId || '').trim();
+
+    return {
+      site,
+      tournaments: (Array.isArray(raw?.tournaments) ? raw.tournaments : []).map(normalizeTournament)
+    };
+  }
+
+  function findTournament(id) {
+    return state.data.tournaments.find((tournament) => tournament.id === id) || null;
+  }
+
+  function findTeam(tournament, id) {
+    return tournament.teams.find((team) => team.id === id) || null;
+  }
+
+  function teamName(tournament, id) {
+    return findTeam(tournament, id)?.name || '';
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Экспорт                                                             */
+  /* ------------------------------------------------------------------ */
+
+  function summarizeTournament(tournament) {
+    const matches = tournament.matches.slice().sort((a, b) => a.round - b.round || a.index - b.index);
+    const maxRound = matches.length ? Math.max(...matches.map((match) => match.round)) : -1;
+    const final = matches.find((match) => match.round === maxRound && match.index === 0);
+    const champion = final?.winnerId ? findTeam(tournament, final.winnerId) : null;
+
+    return {
+      rounds: maxRound + 1,
+      champion: champion ? { id: champion.id, name: champion.name } : null,
+      teamsCount: tournament.teams.length,
+      teamPreview: tournament.teams.slice(0, 4).map((team) => ({ id: team.id, name: team.name })),
+      matchesTotal: matches.length,
+      matchesPlayed: matches.filter((match) => match.winnerId && match.score1 !== null).length,
+      hasBracket: matches.length > 0,
+      registrationOpen: tournament.status === 'open'
+    };
+  }
+
+  function buildExport() {
+    const site = {
+      ...state.data.site,
+      telegram: String(state.data.site.telegram || '').replace(/^@/, '').trim(),
+      botLink: String(state.data.site.botLink || '').trim(),
+      botToken: String(state.data.site.botToken || '').trim(),
+      botChatId: String(state.data.site.botChatId || '').trim(),
+      rules: (state.data.site.rules || []).map((rule) => String(rule).trim()).filter(Boolean)
+    };
+
+    const tournaments = state.data.tournaments.map((tournament) => {
+      const teams = tournament.teams.map((team) => ({
+        id: team.id,
+        name: String(team.name || '').trim() || 'Без названия',
+        school: String(team.school || '').trim(),
+        players: (team.players || []).map((player) => String(player).trim()).filter(Boolean)
+      }));
+
+      const matches = tournament.matches
+        .slice()
+        .sort((a, b) => a.round - b.round || a.index - b.index)
+        .map((match) => ({
+          id: match.id,
+          round: match.round,
+          index: match.index,
+          bestOf: match.bestOf,
+          team1Id: match.team1Id || null,
+          team2Id: match.team2Id || null,
+          score1: match.score1 ?? null,
+          score2: match.score2 ?? null,
+          winnerId: match.winnerId || null
+        }));
+
+      const prepared = { ...tournament, teams, matches };
+      return {
+        id: tournament.id,
+        name: String(tournament.name || '').trim() || 'Турнир',
+        game: tournament.game,
+        status: tournament.status,
+        size: tournament.size || null,
+        description: String(tournament.description || '').trim(),
+        createdAt: tournament.createdAt,
+        teams,
+        matches,
+        ...summarizeTournament(prepared)
+      };
+    });
+
+    const stats = {
+      tournaments: tournaments.length,
+      teams: tournaments.reduce((sum, tournament) => sum + tournament.teamsCount, 0),
+      teamsByGame: {
+        cs: tournaments.filter((t) => t.game === 'cs').reduce((sum, t) => sum + t.teamsCount, 0),
+        dota: tournaments.filter((t) => t.game === 'dota').reduce((sum, t) => sum + t.teamsCount, 0)
+      },
+      matchesPlayed: tournaments.reduce((sum, tournament) => sum + tournament.matchesPlayed, 0)
+    };
+
+    return {
+      generatedAt: new Date().toISOString(),
+      site,
+      stats,
+      tournaments
+    };
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Статус и черновик                                                   */
+  /* ------------------------------------------------------------------ */
+
+  function setStatus(text, mode = '') {
+    if (!ui.status) return;
+    ui.status.textContent = text;
+    ui.statusBox.classList.remove('is-dirty', 'is-saved');
+    if (mode) ui.statusBox.classList.add(mode);
+  }
+
+  function saveDraft() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(buildExport()));
+      setStatus('Черновик сохранён в браузере', 'is-saved');
+    } catch {
+      setStatus('Не удалось сохранить черновик', 'is-dirty');
+    }
+  }
+
+  function markDirty() {
+    state.dirty = true;
+    setStatus('Есть несохранённые изменения…', 'is-dirty');
+    clearTimeout(draftTimer);
+    draftTimer = setTimeout(() => {
+      saveDraft();
+      state.dirty = false;
+    }, 600);
+  }
+
+  function readDraft() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+      if (raw && raw.site && Array.isArray(raw.tournaments)) return raw;
+    } catch {
+      // повреждённый черновик игнорируем
+    }
+    return null;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Отрисовка сайта                                                     */
+  /* ------------------------------------------------------------------ */
+
+  function refreshBrand() {
+    const site = state.data.site;
+    document.querySelectorAll('[data-site-name]').forEach((element) => {
+      element.textContent = site.siteName || 'Лига школы №149';
+    });
+    const initials = String(site.siteName || '')
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((word) => word.charAt(0).toUpperCase())
+      .join('');
+    document.querySelectorAll('.brand__mark').forEach((element) => {
+      element.textContent = initials || 'ЛШ';
+    });
+    document.title = `Редактор данных — ${site.siteName || 'Лига школы №149'}`;
+  }
+
+  function updateBotStatus() {
+    if (!ui.botStatus) return;
+    const site = state.data?.site || {};
+    if (site.botToken && site.botChatId) {
+      ui.botStatus.textContent = 'Подключён';
+      ui.botStatus.classList.add('ok');
+    } else if (site.botLink) {
+      ui.botStatus.textContent = 'Указана ссылка';
+      ui.botStatus.classList.remove('ok');
+    } else {
+      ui.botStatus.textContent = 'Не настроен';
+      ui.botStatus.classList.remove('ok');
+    }
+  }
+
+  function renderSiteForm() {
+    const site = state.data.site;
+    document.querySelectorAll('[data-site-field]').forEach((element) => {
+      const key = element.dataset.siteField;
+      if (key === 'rules') {
+        element.value = (site.rules || []).join('\n');
+      } else {
+        element.value = site[key] ?? '';
+      }
+    });
+    refreshBrand();
+    updateBotStatus();
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Отрисовка турниров                                                  */
+  /* ------------------------------------------------------------------ */
+
+  function selectOptions(values, current, labels) {
+    return values.map((value) => `<option value="${value}" ${value === current ? 'selected' : ''}>${esc(labels[value] || value)}</option>`).join('');
+  }
+
+  function teamMarkup(team) {
+    return `
+      <div class="editor-team" data-team="${esc(team.id)}">
+        <div class="editor-team__head">
+          <input class="input" data-team-field="name" value="${esc(team.name)}" placeholder="Название команды" maxlength="48">
+          <button class="btn btn--danger btn--sm" type="button" data-action="delete-team">Удалить</button>
+        </div>
+        <div class="editor-team__grid">
+          <div class="field">
+            <label>Класс команды</label>
+            <input class="input" data-team-field="school" value="${esc(team.school)}" placeholder="Например, 10А" maxlength="100">
+          </div>
+          <div class="field">
+            <label>Игроки через запятую</label>
+            <input class="input" data-team-field="players" value="${esc((team.players || []).join(', '))}" placeholder="ник1, ник2, ник3, ник4, ник5">
+          </div>
+        </div>
+      </div>`;
+  }
+
+  function matchMarkup(tournament, match) {
+    const team1 = findTeam(tournament, match.team1Id);
+    const team2 = findTeam(tournament, match.team2Id);
+    const winner = findTeam(tournament, match.winnerId);
+    const emptyName = (side) => {
+      if (match.round !== 0) return 'Ожидает соперника';
+      return side === 1 ? 'Свободный слот' : 'Свободный слот';
+    };
+    const score1 = match.score1 === null ? '' : match.score1;
+    const score2 = match.score2 === null ? '' : match.score2;
+    const hasResult = match.score1 !== null || match.score2 !== null;
+    const status = App.matchState(match);
+
+    return `
+      <article class="editor-match" data-match="${esc(match.id)}">
+        <div class="editor-match__row">
+          <div class="editor-match__team ${team1 ? '' : 'is-empty'}" title="${esc(team1?.name || emptyName(1))}">${esc(team1?.name || emptyName(1))}</div>
+          <input class="input editor-score" type="number" min="0" max="9" inputmode="numeric" data-score="1" value="${score1}" aria-label="Счёт первой команды">
+          <span class="editor-match__sep">:</span>
+          <input class="input editor-score" type="number" min="0" max="9" inputmode="numeric" data-score="2" value="${score2}" aria-label="Счёт второй команды">
+          <div class="editor-match__team editor-match__team--right ${team2 ? '' : 'is-empty'}" title="${esc(team2?.name || emptyName(2))}">${esc(team2?.name || emptyName(2))}</div>
+        </div>
+        <div class="editor-match__meta">
+          <select class="select" data-bestof aria-label="Формат матча">
+            ${selectOptions([1, 3, 5, 7], match.bestOf, { 1: 'Bo1', 3: 'Bo3', 5: 'Bo5', 7: 'Bo7' })}
+          </select>
+          <span class="editor-match__winner">${winner
+            ? `<span class="ok">✓ ${esc(winner.name)}</span>`
+            : (status.className === 'ready' ? 'Счёт не указан' : esc(status.label))}</span>
+          ${hasResult ? '<button class="btn btn--ghost btn--sm" type="button" data-action="clear-result">Сброс</button>' : ''}
+        </div>
+      </article>`;
+  }
+
+  function bracketMarkup(tournament) {
+    if (!tournament.matches.length) {
+      return `<div class="editor-empty">Сетка не собрана. Добавьте минимум две команды и нажмите «Собрать сетку».</div>`;
+    }
+
+    const maxRound = Math.max(...tournament.matches.map((match) => match.round));
+    const columns = [];
+    for (let round = 0; round <= maxRound; round += 1) {
+      const list = tournament.matches
+        .filter((match) => match.round === round)
+        .slice()
+        .sort((a, b) => a.index - b.index);
+      columns.push({ list, title: App.roundTitle(list.length) });
+    }
+
+    return `<div class="editor-bracket">${columns.map((column) => `
+      <div class="editor-round">
+        <div class="editor-round__title">${esc(column.title)}</div>
+        <div class="editor-round__matches">
+          ${column.list.map((match) => matchMarkup(tournament, match)).join('')}
+        </div>
+      </div>`).join('')}</div>`;
+  }
+
+  function tournamentMarkup(tournament) {
+    const isOpen = state.openIds.has(tournament.id);
+    const summaryMeta = tournament.matches.length
+      ? `${tournament.teams.length} ${App.pluralTeams(tournament.teams.length)} · сетка на ${tournament.size || '—'}`
+      : `${tournament.teams.length} ${App.pluralTeams(tournament.teams.length)} · сетка не собрана`;
+
+    return `
+      <details class="editor-tournament" data-id="${esc(tournament.id)}" ${isOpen ? 'open' : ''}>
+        <summary>
+          <span class="game-mark game-mark--${tournament.game === 'dota' ? 'dota' : 'cs'}">${tournament.game === 'dota' ? 'Dota 2' : 'CS 2'}</span>
+          <strong>${esc(tournament.name)}</strong>
+          <span class="status-badge status-badge--${esc(tournament.status)}">${esc(App.statusLabel(tournament.status))}</span>
+          <span class="editor-summary-meta">
+            <span>${esc(summaryMeta)}</span>
+            <svg class="editor-chevron" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </span>
+        </summary>
+
+        <div class="editor-tournament__body">
+          <div class="editor-grid">
+            <div class="field">
+              <label>Название турнира</label>
+              <input class="input" data-t-field="name" value="${esc(tournament.name)}" maxlength="80">
+            </div>
+            <div class="field">
+              <label>Дисциплина</label>
+              <select class="select" data-t-field="game">
+                ${selectOptions(['cs', 'dota'], tournament.game, { cs: 'CS 2', dota: 'Dota 2' })}
+              </select>
+            </div>
+            <div class="field">
+              <label>Статус</label>
+              <select class="select" data-t-field="status">
+                ${selectOptions(['open', 'live', 'finished'], tournament.status, { open: 'Регистрация', live: 'Идёт турнир', finished: 'Завершён' })}
+              </select>
+            </div>
+            <div class="field editor-span">
+              <label>Описание на карточке</label>
+              <input class="input" data-t-field="description" value="${esc(tournament.description)}" maxlength="200" placeholder="5 × 5 · плей-офф Bo3, финал Bo5">
+            </div>
+          </div>
+
+          <div class="editor-subhead">
+            <h3>Команды · ${tournament.teams.length}</h3>
+            <button class="btn btn--ghost btn--sm" type="button" data-action="add-team">Добавить команду</button>
+          </div>
+          <div class="editor-teams">
+            ${tournament.teams.length
+              ? tournament.teams.map(teamMarkup).join('')
+              : '<div class="editor-empty">Команд пока нет. Добавьте хотя бы две, чтобы собрать сетку.</div>'}
+          </div>
+
+          <div class="editor-subhead">
+            <h3>Сетка</h3>
+            <div class="editor-actions" style="margin:0;">
+              <button class="btn btn--primary btn--sm" type="button" data-action="build-bracket" ${tournament.teams.length < 2 ? 'disabled' : ''}>
+                ${tournament.matches.length ? 'Пересобрать сетку' : 'Собрать сетку'}
+              </button>
+              ${tournament.matches.length ? '<button class="btn btn--ghost btn--sm" type="button" data-action="reset-bracket">Сбросить сетку</button>' : ''}
+            </div>
+          </div>
+          <div class="editor-bracket-slot">
+            ${bracketMarkup(tournament)}
+          </div>
+
+          <div class="editor-actions">
+            <button class="btn btn--danger btn--sm" type="button" data-action="delete-tournament">Удалить турнир</button>
+            <span class="small muted">Удаление уберёт команды и сетку из файла.</span>
+          </div>
+        </div>
+      </details>`;
+  }
+
+  function renderTournaments() {
+    if (!state.data.tournaments.length) {
+      ui.list.innerHTML = '<div class="editor-empty">Турниров нет. Нажмите «Новый турнир», чтобы добавить первый.</div>';
+      return;
+    }
+    ui.list.innerHTML = state.data.tournaments.map(tournamentMarkup).join('');
+  }
+
+  function syncSummary(details, tournament) {
+    const summary = details.querySelector('summary');
+    if (!summary) return;
+    const strong = summary.querySelector('strong');
+    if (strong) strong.textContent = tournament.name;
+
+    const mark = summary.querySelector('.game-mark');
+    if (mark) {
+      mark.textContent = tournament.game === 'dota' ? 'Dota 2' : 'CS 2';
+      mark.className = `game-mark game-mark--${tournament.game === 'dota' ? 'dota' : 'cs'}`;
+    }
+
+    const badge = summary.querySelector('.status-badge');
+    if (badge) {
+      badge.textContent = App.statusLabel(tournament.status);
+      badge.className = `status-badge status-badge--${tournament.status}`;
+    }
+
+    const meta = summary.querySelector('.editor-summary-meta span');
+    if (meta) {
+      meta.textContent = tournament.matches.length
+        ? `${tournament.teams.length} ${App.pluralTeams(tournament.teams.length)} · сетка на ${tournament.size || '—'}`
+        : `${tournament.teams.length} ${App.pluralTeams(tournament.teams.length)} · сетка не собрана`;
+    }
+  }
+
+  function rerenderBracket(details, tournament) {
+    const slot = details.querySelector('.editor-bracket-slot');
+    if (slot) slot.innerHTML = bracketMarkup(tournament);
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Действия                                                            */
+  /* ------------------------------------------------------------------ */
+
+  function createTournament() {
+    const tournament = normalizeTournament({
+      name: 'Новый турнир',
+      game: 'cs',
+      status: 'open',
+      description: '',
+      createdAt: new Date().toISOString()
+    });
+    state.data.tournaments.push(tournament);
+    state.openIds.add(tournament.id);
+    renderTournaments();
+    markDirty();
+
+    const details = ui.list.querySelector(`[data-id="${tournament.id}"]`);
+    if (details) {
+      details.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      const input = details.querySelector('[data-t-field="name"]');
+      if (input) {
+        input.focus();
+        input.select();
+      }
+    }
+  }
+
+  function createTeam(tournament) {
+    const team = normalizeTeam({ name: 'Новая команда', players: [] });
+    tournament.teams.push(team);
+    renderTournaments();
+    markDirty();
+
+    const element = ui.list.querySelector(`[data-team="${team.id}"] [data-team-field="name"]`);
+    if (element) {
+      element.focus();
+      element.select();
+    }
+  }
+
+  function removeTeam(tournament, team) {
+    if (!window.confirm(`Удалить команду «${team.name}»?`)) return;
+    tournament.teams = tournament.teams.filter((item) => item.id !== team.id);
+
+    for (const match of tournament.matches) {
+      if (match.team1Id === team.id) match.team1Id = null;
+      if (match.team2Id === team.id) match.team2Id = null;
+      if (match.winnerId === team.id) {
+        match.winnerId = null;
+        match.score1 = null;
+        match.score2 = null;
+      }
+    }
+    recalc(tournament);
+    renderTournaments();
+    markDirty();
+  }
+
+  function removeTournament(tournament) {
+    if (!window.confirm(`Удалить турнир «${tournament.name}» вместе с командами и сеткой?`)) return;
+    state.data.tournaments = state.data.tournaments.filter((item) => item.id !== tournament.id);
+    state.openIds.delete(tournament.id);
+    renderTournaments();
+    markDirty();
+  }
+
+  function generateBracket(tournament) {
+    if (tournament.teams.length < 2) {
+      App.toast('Для сетки нужно минимум две команды', 'error');
+      return;
+    }
+    if (tournament.teams.length > 32) {
+      App.toast('Максимум 32 команды в одной сетке', 'error');
+      return;
+    }
+    if (tournament.matches.length && !window.confirm('Пересобрать сетку? Текущие результаты будут удалены.')) {
+      return;
+    }
+
+    let size = 2;
+    while (size < tournament.teams.length) size *= 2;
+
+    const order = seedOrder(size);
+    const slots = new Array(size).fill(null);
+    order.forEach((seed, slotIndex) => {
+      slots[slotIndex] = tournament.teams[seed - 1]?.id || null;
+    });
+
+    const rounds = Math.round(Math.log2(size));
+    const matches = [];
+    for (let round = 0; round < rounds; round += 1) {
+      const count = size / 2 ** (round + 1);
+      for (let index = 0; index < count; index += 1) {
+        matches.push({
+          id: newId('match'),
+          round,
+          index,
+          team1Id: null,
+          team2Id: null,
+          score1: null,
+          score2: null,
+          winnerId: null,
+          bestOf: defaultBestOf(tournament.game, round, rounds)
+        });
+      }
+    }
+
+    for (let index = 0; index < size / 2; index += 1) {
+      const match = matches.find((item) => item.round === 0 && item.index === index);
+      if (!match) continue;
+      match.team1Id = slots[index * 2];
+      match.team2Id = slots[index * 2 + 1];
+    }
+
+    tournament.matches = matches;
+    tournament.size = size;
+    if (tournament.status === 'open') tournament.status = 'live';
+    recalc(tournament);
+    renderTournaments();
+    markDirty();
+    App.toast('Сетка собрана', 'ok');
+  }
+
+  function resetBracket(tournament) {
+    if (!window.confirm('Сбросить сетку и удалить все результаты?')) return;
+    tournament.matches = [];
+    tournament.size = null;
+    renderTournaments();
+    markDirty();
+    App.toast('Сетка сброшена', 'ok');
+  }
+
+  function updateScore(tournament, matchElement, details) {
+    const match = tournament.matches.find((item) => item.id === matchElement.dataset.match);
+    if (!match) return;
+
+    const raw1 = matchElement.querySelector('[data-score="1"]').value;
+    const raw2 = matchElement.querySelector('[data-score="2"]').value;
+    const value = (raw) => (raw === '' ? null : Math.max(0, Math.min(9, Number.parseInt(raw, 10) || 0)));
+
+    match.score1 = value(raw1);
+    match.score2 = value(raw2);
+
+    if (match.score1 !== null && match.score2 !== null && match.score1 !== match.score2) {
+      match.winnerId = match.score1 > match.score2 ? match.team1Id : match.team2Id;
+    } else {
+      match.winnerId = null;
+    }
+
+    recalc(tournament);
+    rerenderBracket(details, tournament);
+    syncSummary(details, tournament);
+    markDirty();
+  }
+
+  function clearResult(tournament, matchElement, details) {
+    const match = tournament.matches.find((item) => item.id === matchElement.dataset.match);
+    if (!match) return;
+    match.winnerId = null;
+    match.score1 = null;
+    match.score2 = null;
+    recalc(tournament);
+    rerenderBracket(details, tournament);
+    markDirty();
+  }
+
+  async function telegramApi(token, method, params) {
+    const url = `https://api.telegram.org/bot${token}/${method}`;
+    const options = params
+      ? { method: 'POST', body: new URLSearchParams(params) }
+      : {};
+    const response = await fetch(url, options);
+    const result = await response.json().catch(() => null);
+    if (!result?.ok) {
+      throw new Error(result?.description || `Telegram ответил кодом ${response.status}`);
+    }
+    return result.result;
+  }
+
+  async function testBot() {
+    const site = state.data.site;
+    const token = String(site.botToken || '').trim();
+    if (!token) {
+      App.toast('Введите токен бота', 'error');
+      return;
+    }
+
+    if (ui.botStatus) ui.botStatus.textContent = 'Проверяем…';
+    try {
+      const me = await telegramApi(token, 'getMe');
+      if (!site.botLink && me.username) {
+        site.botLink = `https://t.me/${me.username}`;
+        const linkInput = document.querySelector('[data-site-field="botLink"]');
+        if (linkInput) linkInput.value = site.botLink;
+      }
+
+      let chatId = String(site.botChatId || '').trim();
+      if (!chatId) {
+        const updates = await telegramApi(token, 'getUpdates');
+        const last = [...(updates || [])].reverse().find((update) => (
+          update.message?.chat?.id || update.channel_post?.chat?.id
+        ));
+        chatId = String(last?.message?.chat?.id || last?.channel_post?.chat?.id || '');
+        if (chatId) {
+          site.botChatId = chatId;
+          const chatInput = document.querySelector('[data-site-field="botChatId"]');
+          if (chatInput) chatInput.value = chatId;
+        }
+      }
+
+      if (!chatId) {
+        throw new Error('Напишите боту /start и повторите проверку');
+      }
+
+      await telegramApi(token, 'sendMessage', {
+        chat_id: chatId,
+        text: `Проверка связи с сайтом «${site.siteName || 'Лига школы №149'}»`,
+        disable_web_page_preview: 'true'
+      });
+
+      updateBotStatus();
+      markDirty();
+      if (ui.botStatus) ui.botStatus.textContent = 'Подключён';
+      App.toast(me.username ? `Бот @${me.username} подключён` : 'Бот подключён', 'ok');
+    } catch (error) {
+      updateBotStatus();
+      if (ui.botStatus) ui.botStatus.textContent = 'Ошибка';
+      App.toast(`Проверка не удалась: ${error.message}`, 'error');
+    }
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* События                                                             */
+  /* ------------------------------------------------------------------ */
+
+  document.querySelectorAll('[data-site-field]').forEach((element) => {
+    element.addEventListener('input', () => {
+      const key = element.dataset.siteField;
+      state.data.site[key] = key === 'rules'
+        ? element.value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
+        : element.value;
+      refreshBrand();
+      updateBotStatus();
+      markDirty();
+    });
+  });
+
+  ui.list.addEventListener('toggle', (event) => {
+    const details = event.target.closest('.editor-tournament');
+    if (!details) return;
+    if (details.open) state.openIds.add(details.dataset.id);
+    else state.openIds.delete(details.dataset.id);
+  }, true);
+
+  ui.list.addEventListener('input', (event) => {
+    const details = event.target.closest('.editor-tournament');
+    if (!details) return;
+    const tournament = findTournament(details.dataset.id);
+    if (!tournament) return;
+
+    const teamElement = event.target.closest('.editor-team');
+    if (teamElement && event.target.dataset.teamField) {
+      const team = findTeam(tournament, teamElement.dataset.team);
+      if (!team) return;
+      const field = event.target.dataset.teamField;
+      if (field === 'players') {
+        team.players = event.target.value.split(',').map((player) => player.trim()).filter(Boolean);
+      } else {
+        team[field] = event.target.value;
+      }
+      markDirty();
+      return;
+    }
+
+    if (event.target.dataset.tField) {
+      const field = event.target.dataset.tField;
+      tournament[field] = event.target.value;
+      syncSummary(details, tournament);
+      markDirty();
+    }
+  });
+
+  ui.list.addEventListener('change', (event) => {
+    const details = event.target.closest('.editor-tournament');
+    if (!details) return;
+    const tournament = findTournament(details.dataset.id);
+    if (!tournament) return;
+
+    if (event.target.dataset.tField) {
+      const field = event.target.dataset.tField;
+      tournament[field] = event.target.value;
+      syncSummary(details, tournament);
+      markDirty();
+      return;
+    }
+
+    if (event.target.dataset.score) {
+      updateScore(tournament, event.target.closest('.editor-match'), details);
+      return;
+    }
+
+    if (event.target.dataset.bestof !== undefined) {
+      const matchElement = event.target.closest('.editor-match');
+      const match = tournament.matches.find((item) => item.id === matchElement.dataset.match);
+      if (!match) return;
+      match.bestOf = Number(event.target.value);
+      markDirty();
+    }
+  });
+
+  ui.list.addEventListener('click', (event) => {
+    const details = event.target.closest('.editor-tournament');
+    if (!details) return;
+    const tournament = findTournament(details.dataset.id);
+    if (!tournament) return;
+
+    const button = event.target.closest('[data-action]');
+    if (!button) return;
+    const teamElement = event.target.closest('.editor-team');
+
+    switch (button.dataset.action) {
+      case 'add-team':
+        createTeam(tournament);
+        break;
+      case 'delete-team': {
+        const team = teamElement ? findTeam(tournament, teamElement.dataset.team) : null;
+        if (team) removeTeam(tournament, team);
+        break;
+      }
+      case 'build-bracket':
+        generateBracket(tournament);
+        break;
+      case 'reset-bracket':
+        resetBracket(tournament);
+        break;
+      case 'delete-tournament':
+        removeTournament(tournament);
+        break;
+      case 'clear-result': {
+        const matchElement = event.target.closest('.editor-match');
+        if (matchElement) clearResult(tournament, matchElement, details);
+        break;
+      }
+      default:
+        break;
+    }
+  });
+
+  /* ------------------------------------------------------------------ */
+  /* Верхняя панель                                                      */
+  /* ------------------------------------------------------------------ */
+
+  function downloadJson() {
+    const json = JSON.stringify(buildExport(), null, 2);
+    const blob = new Blob([`${json}\n`], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'site.json';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    saveDraft();
+    App.toast('site.json скачан', 'ok');
+  }
+
+  async function copyJson() {
+    const json = JSON.stringify(buildExport(), null, 2);
+    try {
+      await navigator.clipboard.writeText(json);
+      App.toast('JSON скопирован', 'ok');
+    } catch {
+      App.toast('Не удалось скопировать JSON', 'error');
+    }
+  }
+
+  function importJson(file) {
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const raw = JSON.parse(String(reader.result || '{}'));
+        if (!raw || typeof raw !== 'object' || !Array.isArray(raw.tournaments)) {
+          throw new Error('В файле нет массива tournaments');
+        }
+        state.data = normalizeData(raw);
+        state.openIds = new Set(state.data.tournaments.slice(0, 1).map((tournament) => tournament.id));
+        renderSiteForm();
+        renderTournaments();
+        markDirty();
+        App.toast('Данные импортированы', 'ok');
+      } catch (error) {
+        App.toast(`Не удалось импортировать: ${error.message}`, 'error');
+      }
+    };
+    reader.readAsText(file, 'utf-8');
+  }
+
+  document.addEventListener('click', (event) => {
+    const action = event.target.closest('[data-action]')?.dataset.action;
+    if (!action) return;
+
+    switch (action) {
+      case 'download':
+        downloadJson();
+        break;
+      case 'copy-json':
+        copyJson();
+        break;
+      case 'import':
+        ui.importInput.click();
+        break;
+      case 'add-tournament':
+        createTournament();
+        break;
+      case 'reset-draft':
+        resetToPublished();
+        break;
+      case 'test-bot':
+        testBot();
+        break;
+      case 'logout':
+        try {
+          sessionStorage.removeItem(AUTH_KEY);
+        } catch {
+          // ignore
+        }
+        location.reload();
+        break;
+      default:
+        break;
+    }
+  });
+
+  ui.importInput.addEventListener('change', () => {
+    const file = ui.importInput.files?.[0];
+    if (file) importJson(file);
+    ui.importInput.value = '';
+  });
+
+  ui.tabs.addEventListener('click', (event) => {
+    const button = event.target.closest('button[data-view]');
+    if (!button) return;
+    state.view = button.dataset.view;
+    ui.tabs.querySelectorAll('button').forEach((item) => item.classList.toggle('is-active', item === button));
+    ui.viewSite.hidden = state.view !== 'site';
+    ui.viewTournaments.hidden = state.view !== 'tournaments';
+  });
+
+  async function resetToPublished() {
+    if (!window.confirm('Вернуть данные, которые сейчас опубликованы на сайте? Черновик в браузере будет удалён.')) return;
+    localStorage.removeItem(STORAGE_KEY);
+    try {
+      const raw = await App.loadData(true);
+      state.data = normalizeData(raw);
+      state.openIds = new Set(state.data.tournaments.slice(0, 1).map((tournament) => tournament.id));
+      renderSiteForm();
+      renderTournaments();
+      ui.banner.hidden = true;
+      setStatus('Опубликованные данные загружены');
+      App.toast('Черновик сброшен', 'ok');
+    } catch (error) {
+      App.toast(`Не удалось загрузить данные: ${error.message}`, 'error');
+    }
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Вход и старт                                                        */
+  /* ------------------------------------------------------------------ */
+
+  let editorStarted = false;
+
+  function showLogin() {
+    document.body.classList.add('is-locked');
+    if (ui.loginError) ui.loginError.textContent = '';
+    if (ui.password) {
+      ui.password.value = '';
+      window.setTimeout(() => ui.password.focus(), 60);
+    }
+  }
+
+  async function startEditor() {
+    if (editorStarted) return;
+    editorStarted = true;
+
+    try {
+      const draft = readDraft();
+      const raw = draft || await App.loadData(true);
+
+      state.data = normalizeData(raw);
+      if (!state.data.tournaments.length) {
+        state.data.tournaments = [
+          normalizeTournament({ name: 'Турнир по CS 2', game: 'cs', status: 'open', description: '' }),
+          normalizeTournament({ name: 'Кубок по Dota 2', game: 'dota', status: 'open', description: '' })
+        ];
+      }
+      state.openIds = new Set(state.data.tournaments.slice(0, 1).map((tournament) => tournament.id));
+
+      renderSiteForm();
+      renderTournaments();
+
+      if (draft) {
+        ui.banner.hidden = false;
+        state.dirty = true;
+        setStatus('Открыт черновик из браузера', 'is-dirty');
+      } else {
+        setStatus('Опубликованные данные загружены');
+      }
+      state.initialized = true;
+    } catch (error) {
+      ui.list.innerHTML = `<div class="editor-empty">Не удалось загрузить data/site.json: ${esc(error.message)}</div>`;
+      setStatus('Ошибка загрузки', 'is-dirty');
+    }
+  }
+
+  ui.loginForm?.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const value = ui.password?.value || '';
+
+    if (passwordHash(value) !== ADMIN_PASSWORD_HASH) {
+      if (ui.loginError) ui.loginError.textContent = 'Неверный пароль';
+      ui.password?.select();
+      return;
+    }
+
+    rememberAuthentication();
+    if (ui.loginError) ui.loginError.textContent = '';
+    if (ui.password) ui.password.value = '';
+    document.body.classList.remove('is-locked');
+    startEditor();
+  });
+
+  if (isAuthenticated()) {
+    document.body.classList.remove('is-locked');
+    startEditor();
+  } else {
+    showLogin();
+  }
+})();

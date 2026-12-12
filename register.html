@@ -3,17 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Регистрация команды — Школьная лига</title>
-  <meta name="description" content="Заявка на школьный турнир по CS 2 или Dota 2: название команды, состав, капитан и школа.">
+  <title>Регистрация команды — Лига школы №149</title>
+  <meta name="description" content="Заявка на внутренний турнир школы №149 (Красноярск) по CS 2 или Dota 2: название команды, никнеймы и классы игроков, контакты капитана.">
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./css/style.css">
 </head>
 <body>
   <header class="site-header">
     <div class="container site-header__inner">
-      <a class="brand" href="./index.html" aria-label="Школьная лига — на главную">
-        <span class="brand__mark">ШЛ</span>
-        <span class="brand__text" data-site-name>Школьная лига</span>
+      <a class="brand" href="./index.html" aria-label="Лига школы №149 — на главную">
+        <span class="brand__mark">ЛШ</span>
+        <span class="brand__text" data-site-name>Лига школы №149</span>
       </a>
 
       <nav class="site-nav" id="siteNav">
@@ -45,8 +45,8 @@
             <span class="eyebrow">Заявка</span>
             <h1>Регистрация команды</h1>
             <p class="register-intro" id="formIntro" data-site-registration-note>
-              Заявку отправляет капитан. Организатор проверит состав, после одобрения команда появится
-              в списке участников и попадёт в жеребьёвку.
+              Заявку отправляет капитан. Организатор проверит состав и классы игроков, после одобрения
+              команда появится в списке участников и попадёт в жеребьёвку.
             </p>
 
             <form id="registerForm" autocomplete="on">
@@ -63,76 +63,136 @@
 
               <fieldset class="form-section">
                 <legend>Основной состав · 5 игроков</legend>
-                <div class="player-grid">
-                  <div class="field"><label for="player1">Игрок 1</label><input class="input" id="player1" name="player" required maxlength="32" placeholder="Никнейм"></div>
-                  <div class="field"><label for="player2">Игрок 2</label><input class="input" id="player2" name="player" required maxlength="32" placeholder="Никнейм"></div>
-                  <div class="field"><label for="player3">Игрок 3</label><input class="input" id="player3" name="player" required maxlength="32" placeholder="Никнейм"></div>
-                  <div class="field"><label for="player4">Игрок 4</label><input class="input" id="player4" name="player" required maxlength="32" placeholder="Никнейм"></div>
-                  <div class="field"><label for="player5">Игрок 5</label><input class="input" id="player5" name="player" required maxlength="32" placeholder="Никнейм"></div>
+                <div class="player-list">
+                  <div class="player-list__head" aria-hidden="true">
+                    <span>№</span><span>Никнейм</span><span>Класс</span>
+                  </div>
+                  <div class="player-row">
+                    <span class="player-row__num" aria-hidden="true">01</span>
+                    <div class="field">
+                      <label class="sr-only" for="player1">Никнейм игрока 1</label>
+                      <input class="input" id="player1" name="player" required maxlength="32" placeholder="Никнейм">
+                    </div>
+                    <div class="field">
+                      <label class="sr-only" for="player1Class">Класс игрока 1</label>
+                      <input class="input" id="player1Class" name="playerClass" required maxlength="8" placeholder="9А" autocomplete="off">
+                    </div>
+                  </div>
+                  <div class="player-row">
+                    <span class="player-row__num" aria-hidden="true">02</span>
+                    <div class="field">
+                      <label class="sr-only" for="player2">Никнейм игрока 2</label>
+                      <input class="input" id="player2" name="player" required maxlength="32" placeholder="Никнейм">
+                    </div>
+                    <div class="field">
+                      <label class="sr-only" for="player2Class">Класс игрока 2</label>
+                      <input class="input" id="player2Class" name="playerClass" required maxlength="8" placeholder="9А" autocomplete="off">
+                    </div>
+                  </div>
+                  <div class="player-row">
+                    <span class="player-row__num" aria-hidden="true">03</span>
+                    <div class="field">
+                      <label class="sr-only" for="player3">Никнейм игрока 3</label>
+                      <input class="input" id="player3" name="player" required maxlength="32" placeholder="Никнейм">
+                    </div>
+                    <div class="field">
+                      <label class="sr-only" for="player3Class">Класс игрока 3</label>
+                      <input class="input" id="player3Class" name="playerClass" required maxlength="8" placeholder="9А" autocomplete="off">
+                    </div>
+                  </div>
+                  <div class="player-row">
+                    <span class="player-row__num" aria-hidden="true">04</span>
+                    <div class="field">
+                      <label class="sr-only" for="player4">Никнейм игрока 4</label>
+                      <input class="input" id="player4" name="player" required maxlength="32" placeholder="Никнейм">
+                    </div>
+                    <div class="field">
+                      <label class="sr-only" for="player4Class">Класс игрока 4</label>
+                      <input class="input" id="player4Class" name="playerClass" required maxlength="8" placeholder="9А" autocomplete="off">
+                    </div>
+                  </div>
+                  <div class="player-row">
+                    <span class="player-row__num" aria-hidden="true">05</span>
+                    <div class="field">
+                      <label class="sr-only" for="player5">Никнейм игрока 5</label>
+                      <input class="input" id="player5" name="player" required maxlength="32" placeholder="Никнейм">
+                    </div>
+                    <div class="field">
+                      <label class="sr-only" for="player5Class">Класс игрока 5</label>
+                      <input class="input" id="player5Class" name="playerClass" required maxlength="8" placeholder="9А" autocomplete="off">
+                    </div>
+                  </div>
                 </div>
               </fieldset>
 
               <fieldset class="form-section">
                 <legend>Запасные · необязательно</legend>
-                <div class="player-grid player-grid--subs">
-                  <div class="field"><label for="sub1">Запасной 1</label><input class="input" id="sub1" name="sub" maxlength="32" placeholder="Никнейм"></div>
-                  <div class="field"><label for="sub2">Запасной 2</label><input class="input" id="sub2" name="sub" maxlength="32" placeholder="Никнейм"></div>
-                  <div class="field"><label for="sub3">Запасной 3</label><input class="input" id="sub3" name="sub" maxlength="32" placeholder="Никнейм"></div>
+                <div class="player-list player-list--subs">
+                  <div class="player-list__head" aria-hidden="true">
+                    <span>№</span><span>Никнейм</span><span>Класс</span>
+                  </div>
+                  <div class="player-row">
+                    <span class="player-row__num" aria-hidden="true">01</span>
+                    <div class="field">
+                      <label class="sr-only" for="sub1">Никнейм запасного игрока 1</label>
+                      <input class="input" id="sub1" name="sub" maxlength="32" placeholder="Никнейм">
+                    </div>
+                    <div class="field">
+                      <label class="sr-only" for="sub1Class">Класс запасного игрока 1</label>
+                      <input class="input" id="sub1Class" name="subClass" maxlength="8" placeholder="9А" autocomplete="off">
+                    </div>
+                  </div>
+                  <div class="player-row">
+                    <span class="player-row__num" aria-hidden="true">02</span>
+                    <div class="field">
+                      <label class="sr-only" for="sub2">Никнейм запасного игрока 2</label>
+                      <input class="input" id="sub2" name="sub" maxlength="32" placeholder="Никнейм">
+                    </div>
+                    <div class="field">
+                      <label class="sr-only" for="sub2Class">Класс запасного игрока 2</label>
+                      <input class="input" id="sub2Class" name="subClass" maxlength="8" placeholder="9А" autocomplete="off">
+                    </div>
+                  </div>
+                  <div class="player-row">
+                    <span class="player-row__num" aria-hidden="true">03</span>
+                    <div class="field">
+                      <label class="sr-only" for="sub3">Никнейм запасного игрока 3</label>
+                      <input class="input" id="sub3" name="sub" maxlength="32" placeholder="Никнейм">
+                    </div>
+                    <div class="field">
+                      <label class="sr-only" for="sub3Class">Класс запасного игрока 3</label>
+                      <input class="input" id="sub3Class" name="subClass" maxlength="8" placeholder="9А" autocomplete="off">
+                    </div>
+                  </div>
                 </div>
               </fieldset>
 
-              <div class="form-row">
-                <div class="field">
-                  <label for="captain">Капитан</label>
-                  <input class="input" id="captain" name="captain" required minlength="2" maxlength="80" placeholder="Имя, @username или телефон">
-                  <span class="field__hint">С организатором свяжутся по этому контакту.</span>
-                </div>
-                <div class="field">
-                  <label for="school">Школа и класс</label>
-                  <input class="input" id="school" name="school" required minlength="2" maxlength="100" placeholder="Школа №15, 10А">
-                </div>
+              <div class="field">
+                <label for="captain">Капитан</label>
+                <input class="input" id="captain" name="captain" required minlength="2" maxlength="80" placeholder="Имя, @username или телефон">
+                <span class="field__hint">По этому контакту организатор свяжется с командой.</span>
               </div>
 
               <label class="check">
                 <input type="checkbox" id="agreement" required>
-                <span>Все игроки учатся в одной школе. Организатор может проверить это у классного руководителя.</span>
+                <span>Подтверждаю, что никнеймы и классы всех игроков указаны верно.</span>
               </label>
 
+              <div class="form-notice" id="formNotice" role="status" aria-live="polite" hidden></div>
               <div class="form-error" id="formError" role="alert"></div>
 
               <div class="form-actions">
                 <button class="btn btn--primary" id="submitBtn" type="submit">Отправить заявку</button>
-                <span class="small muted" id="submitHint">Заявка сразу отправится организатору в Telegram.</span>
+                <span class="small muted" id="submitHint">Заявка сразу уйдёт организатору в Telegram.</span>
               </div>
             </form>
-          </section>
-
-          <section class="register-card register-success" id="successCard" hidden>
-            <span class="eyebrow" id="successEyebrow">Заявка готова</span>
-            <h1 id="successTitle">Остался один шаг</h1>
-            <p id="successText">
-              Текст заявки уже скопирован. Откройте чат с организатором и вставьте его в сообщение.
-            </p>
-            <dl class="success-meta" id="successMeta"></dl>
-            <div class="field">
-              <label for="applicationText">Текст заявки</label>
-              <textarea class="textarea" id="applicationText" rows="12" readonly></textarea>
-            </div>
-            <div class="form-actions">
-              <a class="btn btn--primary" id="openTelegramBtn" href="#" target="_blank" rel="noopener">Открыть Telegram</a>
-              <button class="btn btn--ghost" id="copyAgainBtn" type="button">Скопировать</button>
-              <button class="btn btn--ghost" id="downloadBtn" type="button">Скачать .txt</button>
-              <button class="btn btn--ghost" id="againBtn" type="button">Новая заявка</button>
-            </div>
-            <p class="small muted">Если Telegram не открылся, выделите и скопируйте текст выше — отправить его можно любым удобным способом.</p>
-            <a class="text-link" id="successBracket" href="./bracket.html">Смотреть турнирную сетку →</a>
           </section>
 
           <div class="register-card" id="registerEmpty" hidden>
             <span class="eyebrow">Регистрация</span>
             <h1>Набор пока закрыт</h1>
             <p class="register-intro">
-              Сейчас нет турниров с открытой регистрацией. Следите за новостями на главной странице
+              Сейчас нет турниров школы №149 с открытой регистрацией. Следите за новостями на главной странице
               или спросите у организатора, когда начнётся следующий набор.
             </p>
             <a class="btn btn--ghost" href="./index.html">На главную</a>
@@ -158,7 +218,8 @@
           <div class="aside-box">
             <h2>Перед отправкой</h2>
             <ul class="aside-list">
-              <li>Капитан и все игроки — ученики одной школы.</li>
+              <li>Капитан заполняет название команды и контакты.</li>
+              <li>У каждого игрока указывается никнейм и класс.</li>
               <li>В основном составе пять человек, запасных — до трёх.</li>
               <li>Одна команда может подать только одну заявку на турнир.</li>
               <li>Названия команд вроде «Тест» и «123» организатор отклонит.</li>
@@ -177,7 +238,7 @@
 
   <footer class="site-footer">
     <div class="container site-footer__inner">
-      <div><strong data-site-name>Школьная лига</strong> · <span data-site-tagline>турниры по CS 2 и Dota 2</span></div>
+      <div><strong data-site-name>Лига школы №149</strong> · <span data-site-tagline>внутренние турниры · Красноярск</span></div>
       <div class="site-footer__links">
         <a href="./index.html">Главная</a>
         <a href="./bracket.html">Сетка</a>

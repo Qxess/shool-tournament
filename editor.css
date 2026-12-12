@@ -1,0 +1,467 @@
+/* Стили редактора статической версии. */
+
+.editor-body {
+  min-height: 100vh;
+  background:
+    radial-gradient(900px 500px at 85% -10%, rgba(255, 207, 0, 0.06), transparent 65%),
+    var(--bg);
+}
+
+.editor-lock {
+  display: none;
+}
+
+.editor-body.is-locked .editor-lock {
+  display: grid;
+}
+
+.editor-body.is-locked .editor-head,
+.editor-body.is-locked .editor-page {
+  display: none;
+}
+
+.editor-lock .login-card {
+  display: block;
+}
+
+#botStatus {
+  display: inline-block;
+  margin-left: 10px;
+  vertical-align: middle;
+}
+
+.editor-head {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  border-bottom: 1px solid var(--line);
+  background: rgba(9, 9, 10, 0.92);
+  backdrop-filter: blur(10px);
+}
+
+.editor-head__inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 68px;
+  flex-wrap: wrap;
+}
+
+.editor-head__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.editor-page {
+  padding: 36px 0 96px;
+}
+
+.editor-title {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 24px;
+  flex-wrap: wrap;
+}
+
+.editor-title h1 {
+  margin: 6px 0 8px;
+  font-size: clamp(2rem, 4vw, 2.8rem);
+  letter-spacing: -0.02em;
+}
+
+.editor-title p {
+  max-width: 640px;
+  line-height: 1.55;
+}
+
+.editor-title code,
+.editor-help code {
+  color: var(--accent);
+  font-family: var(--mono, 'Cascadia Mono', Consolas, monospace);
+  font-size: 0.92em;
+}
+
+.editor-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 0.82rem;
+  white-space: nowrap;
+}
+
+.editor-status.is-dirty {
+  border-color: rgba(255, 207, 0, 0.4);
+  color: var(--accent);
+}
+
+.editor-status.is-saved {
+  border-color: rgba(61, 220, 132, 0.4);
+  color: var(--ok);
+}
+
+.editor-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+  padding: 14px 18px;
+  border: 1px solid rgba(255, 207, 0, 0.35);
+  border-left: 3px solid var(--accent);
+  background: var(--accent-soft);
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+}
+
+.editor-help {
+  margin-bottom: 22px;
+}
+
+.editor-help > summary {
+  padding: 16px 20px;
+  cursor: pointer;
+  font-weight: 600;
+  list-style: none;
+}
+
+.editor-help > summary::-webkit-details-marker {
+  display: none;
+}
+
+.editor-help > summary::before {
+  content: '+';
+  display: inline-block;
+  width: 18px;
+  color: var(--accent);
+  font-family: var(--mono, monospace);
+}
+
+.editor-help[open] > summary::before {
+  content: '−';
+}
+
+.editor-steps {
+  margin: 0 0 14px;
+  padding-left: 20px;
+  line-height: 1.75;
+  color: var(--ink-soft);
+  font-size: 0.92rem;
+}
+
+.editor-tabs {
+  display: inline-flex;
+  gap: 4px;
+  margin-bottom: 20px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-2);
+  flex-wrap: wrap;
+}
+
+.editor-tabs button {
+  padding: 10px 18px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.editor-tabs button:hover {
+  color: var(--ink);
+  background: var(--surface-2);
+}
+
+.editor-tabs button.is-active {
+  color: var(--accent-ink);
+  background: var(--accent);
+}
+
+.editor-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 18px;
+}
+
+.editor-span {
+  grid-column: 1 / -1;
+}
+
+.editor-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.editor-toolbar p {
+  max-width: 560px;
+  line-height: 1.5;
+}
+
+.editor-tournament {
+  margin-bottom: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.editor-tournament > summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 16px 20px;
+  cursor: pointer;
+  list-style: none;
+  background: var(--surface-2);
+}
+
+.editor-tournament > summary::-webkit-details-marker {
+  display: none;
+}
+
+.editor-tournament > summary:hover {
+  background: var(--surface-3);
+}
+
+.editor-tournament > summary strong {
+  font-size: 1rem;
+}
+
+.editor-tournament > summary .editor-summary-meta {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.editor-tournament > summary .editor-chevron {
+  color: var(--muted);
+  transition: transform 0.15s ease;
+}
+
+.editor-tournament[open] > summary .editor-chevron {
+  transform: rotate(180deg);
+}
+
+.editor-tournament__body {
+  padding: 20px;
+  border-top: 1px solid var(--line);
+}
+
+.editor-subhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin: 26px 0 12px;
+  padding-top: 18px;
+  border-top: 1px dashed var(--line);
+}
+
+.editor-subhead h3 {
+  margin: 0;
+  font-size: 0.95rem;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.editor-teams {
+  display: grid;
+  gap: 10px;
+}
+
+.editor-team {
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-2);
+}
+
+.editor-team__head {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.editor-team__head .input {
+  flex: 1;
+  font-weight: 600;
+}
+
+.editor-team__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.editor-team__grid .field {
+  margin: 0;
+}
+
+.editor-team__grid label {
+  font-size: 0.72rem;
+}
+
+.editor-empty {
+  padding: 18px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius);
+  color: var(--muted);
+  font-size: 0.88rem;
+  text-align: center;
+}
+
+.editor-bracket {
+  display: flex;
+  gap: 16px;
+  overflow-x: auto;
+  padding-bottom: 8px;
+}
+
+.editor-round {
+  flex: 0 0 280px;
+}
+
+.editor-round__title {
+  margin-bottom: 10px;
+  color: var(--accent);
+  font-family: var(--mono, monospace);
+  font-size: 0.72rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.editor-round__matches {
+  display: grid;
+  gap: 12px;
+}
+
+.editor-match {
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-2);
+}
+
+.editor-match__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 42px 8px 42px minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+}
+
+.editor-match__team {
+  overflow: hidden;
+  color: var(--ink-soft);
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.editor-match__team.is-empty {
+  color: var(--muted-2);
+  font-weight: 400;
+}
+
+.editor-match__team--right {
+  text-align: right;
+}
+
+.editor-match__sep {
+  color: var(--muted-2);
+  text-align: center;
+}
+
+.editor-score {
+  width: 100%;
+  padding: 6px 4px;
+  text-align: center;
+  font-weight: 700;
+}
+
+.editor-match__meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+
+.editor-match__meta .select {
+  padding: 4px 8px;
+  font-size: 0.72rem;
+  width: auto;
+}
+
+.editor-match__winner {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.editor-match__winner .ok {
+  color: var(--ok);
+}
+
+.editor-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+
+@media (max-width: 760px) {
+  .editor-grid,
+  .editor-team__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .editor-span {
+    grid-column: auto;
+  }
+
+  .editor-title {
+    align-items: flex-start;
+  }
+
+  .editor-head__inner {
+    padding: 10px 0;
+  }
+
+  .editor-tournament > summary .editor-summary-meta {
+    margin-left: 0;
+    width: 100%;
+  }
+}

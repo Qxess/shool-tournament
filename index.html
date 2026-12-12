@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Школьная лига — турниры по CS 2 и Dota 2</title>
-  <meta name="description" content="Школьные турниры по CS 2 и Dota 2. Заявка на сайте, плей-офф, турнирная сетка, составы команд и результаты матчей.">
+  <title>Лига школы №149 — турниры по CS 2 и Dota 2</title>
+  <meta name="description" content="Внутренние турниры школы №149 в Красноярске по CS 2 и Dota 2. Заявка команды на сайте, плей-офф, турнирная сетка, составы и результаты матчей.">
   <script>
     if (!/\/$/.test(location.pathname) && !/\.[a-z0-9]+$/i.test(location.pathname)) {
       location.replace(location.pathname + '/' + location.search + location.hash);
@@ -16,9 +16,9 @@
 <body>
   <header class="site-header">
     <div class="container site-header__inner">
-      <a class="brand" href="./index.html" aria-label="Школьная лига — на главную">
-        <span class="brand__mark">ШЛ</span>
-        <span class="brand__text" data-site-name>Школьная лига</span>
+      <a class="brand" href="./index.html" aria-label="Лига школы №149 — на главную">
+        <span class="brand__mark">ЛШ</span>
+        <span class="brand__text" data-site-name>Лига школы №149</span>
       </a>
 
       <nav class="site-nav" id="siteNav">
@@ -41,11 +41,11 @@
     <section class="hero">
       <div class="container hero__inner">
         <div class="hero__content">
-          <span class="eyebrow" id="heroEyebrow">Сезон 2026 · регистрация открыта</span>
-          <h1 id="heroTitle">Турниры школ<br>по <span class="grad">CS 2</span> и <span class="grad">Dota 2</span></h1>
+          <span class="eyebrow" id="heroEyebrow">Школа №149 · Красноярск · сезон 2026</span>
+          <h1 id="heroTitle">Турниры школы №149<br>по <span class="grad">CS 2</span> и <span class="grad">Dota 2</span></h1>
           <p class="hero__lead" id="heroLead">
-            Соберите команду, подайте заявку на сайте и играйте в плей-офф.
-            Сетка, составы и результаты обновляются здесь же — без чатов и таблиц вручную.
+            Внутренняя лига школы №149 в Красноярске. Соберите команду, подайте заявку на сайте
+            и играйте в плей-офф. Сетка, составы и результаты обновляются здесь же.
           </p>
           <div class="hero__actions">
             <a class="btn btn--primary btn--lg" href="./register.html">Подать заявку</a>
@@ -98,7 +98,7 @@
             <span class="eyebrow">Турниры</span>
             <h2>Сетки сезона</h2>
           </div>
-          <p>CS 2 и Dota 2 играются отдельно. В каждой дисциплине — плей-офф на вылет; формат матчей указан на карточке турнира.</p>
+          <p>CS 2 и Dota 2 играются отдельно. В каждой дисциплине — плей-офф на вылет; формат матчей указан на карточке турнира. Участвуют команды школы №149.</p>
         </div>
         <div class="tournament-grid" id="tournamentGrid">
           <div class="skeleton"></div>
@@ -114,7 +114,7 @@
             <span class="eyebrow">Регистрация</span>
             <h2>Как подать заявку</h2>
           </div>
-          <p>Понадобится название команды, пять игроков основного состава, капитан и школа. Заявку отправляет капитан.</p>
+          <p>Понадобится название команды, пять игроков основного состава, никнеймы и классы игроков, контакт капитана. Заявку отправляет капитан.</p>
         </div>
         <div class="steps">
           <article class="step-card">
@@ -125,12 +125,12 @@
           <article class="step-card">
             <span class="step-card__num">02</span>
             <h3>Заполните состав</h3>
-            <p>Название, пять игроков, до трёх запасных, контакт капитана и школа с классом.</p>
+            <p>Название, пять игроков, до трёх запасных, никнеймы и классы, контакт капитана.</p>
           </article>
           <article class="step-card">
             <span class="step-card__num">03</span>
             <h3>Отправьте заявку</h3>
-            <p>Заявка сразу уходит организатору в Telegram. Если отправка недоступна, сайт предложит скопировать готовый текст.</p>
+            <p>Заявка сразу уходит организатору в Telegram. Если отправка не удалась, сайт покажет ошибку — проверьте интернет и попробуйте ещё раз.</p>
           </article>
           <article class="step-card">
             <span class="step-card__num">04</span>
@@ -147,19 +147,19 @@
           <span class="eyebrow">Регламент</span>
           <h2 id="rulesTitle">Коротко о правилах</h2>
           <ul class="rules-list" id="rulesList">
-            <li>Состав — 5 основных игроков и до 2 запасных. Все игроки учатся в одной школе.</li>
-            <li>Заявку отправляет капитан команды. Дубли команд с одинаковыми названиями не принимаются.</li>
+            <li>Состав — 5 основных игроков и до 3 запасных. У каждого игрока указывается никнейм и класс.</li>
+            <li>Заявку отправляет капитан команды. Участвуют только ученики школы №149; дубли названий не принимаются.</li>
             <li>CS 2: матчи первой стадии — Bo1, финал — Bo3. Dota 2: плей-офф Bo3, финал Bo5.</li>
             <li>Организатор может изменить формат матча и состав участников до начала игры.</li>
             <li>Результат матча засчитывается после подтверждения организатором. Неявка — техническое поражение.</li>
-            <li>Расписание матчей публикуется на сайте и в школьном чате турнира.</li>
+            <li>Расписание матчей публикуется на сайте и в чате турнира школы №149.</li>
           </ul>
         </div>
         <div class="cta-card">
           <svg class="cta-card__trophy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0V4Z"/><path d="M7 6H4v1a4 4 0 0 0 4 4"/><path d="M17 6h3v1a4 4 0 0 1-4 4"/></svg>
           <div>
             <h3 id="ctaTitle">Заявка занимает пару минут</h3>
-            <p id="ctaText">Выберите турнир и заполните форму. Если что-то не получается — напишите организатору, он поможет с заявкой.</p>
+            <p id="ctaText">Выберите турнир и заполните форму. Если что-то не получается — напишите организатору школы №149, он поможет с заявкой.</p>
           </div>
           <a class="btn btn--primary btn--block" href="./register.html">Подать заявку</a>
         </div>
@@ -170,7 +170,7 @@
   <footer class="site-footer">
     <div class="container site-footer__inner">
       <div>
-        <strong data-site-name>Школьная лига</strong> · <span data-site-tagline>турниры по CS 2 и Dota 2</span>
+        <strong data-site-name>Лига школы №149</strong> · <span data-site-tagline>внутренние турниры · Красноярск</span>
         <div class="small" id="footerNote">Заявки принимаются на сайте. Организатор свяжется с капитаном команды.</div>
         <div class="small" data-site-contact hidden></div>
       </div>
