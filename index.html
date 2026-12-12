@@ -5,13 +5,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Школьная лига — турниры по CS 2 и Dota 2</title>
   <meta name="description" content="Школьные турниры по CS 2 и Dota 2. Заявка на сайте, плей-офф, турнирная сетка, составы команд и результаты матчей.">
-  <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="css/style.css">
+  <script>
+    if (!/\/$/.test(location.pathname) && !/\.[a-z0-9]+$/i.test(location.pathname)) {
+      location.replace(location.pathname + '/' + location.search + location.hash);
+    }
+  </script>
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./css/style.css">
 </head>
 <body>
   <header class="site-header">
     <div class="container site-header__inner">
-      <a class="brand" href="index.html" aria-label="Школьная лига — на главную">
+      <a class="brand" href="./index.html" aria-label="Школьная лига — на главную">
         <span class="brand__mark">ШЛ</span>
         <span class="brand__text" data-site-name>Школьная лига</span>
       </a>
@@ -20,11 +25,11 @@
         <a href="#tournaments">Турниры</a>
         <a href="#how">Как участвовать</a>
         <a href="#rules">Правила</a>
-        <a href="bracket.html">Сетка</a>
-        <a class="site-nav__register" href="register.html">Регистрация</a>
+        <a href="./bracket.html">Сетка</a>
+        <a class="site-nav__register" href="./register.html">Регистрация</a>
       </nav>
 
-      <a class="btn btn--primary btn--sm header-cta" href="register.html">Подать заявку</a>
+      <a class="btn btn--primary btn--sm header-cta" href="./register.html">Подать заявку</a>
 
       <button class="nav-toggle" type="button" aria-label="Открыть меню" aria-expanded="false">
         <span></span><span></span><span></span>
@@ -43,7 +48,7 @@
             Сетка, составы и результаты обновляются здесь же — без чатов и таблиц вручную.
           </p>
           <div class="hero__actions">
-            <a class="btn btn--primary btn--lg" href="register.html">Подать заявку</a>
+            <a class="btn btn--primary btn--lg" href="./register.html">Подать заявку</a>
             <a class="btn btn--ghost btn--lg" href="#tournaments">Смотреть турниры</a>
           </div>
         </div>
@@ -57,7 +62,7 @@
             <p class="small muted">Загрузка турниров…</p>
           </div>
           <div class="hero-aside__foot">
-            <a href="register.html">Заполнить заявку →</a>
+            <a href="./register.html">Заполнить заявку →</a>
           </div>
         </aside>
       </div>
@@ -124,8 +129,8 @@
           </article>
           <article class="step-card">
             <span class="step-card__num">03</span>
-            <h3>Отправьте в Telegram</h3>
-            <p>Сайт соберёт заявку в готовый текст и откроет чат с организатором. Останется вставить и отправить.</p>
+            <h3>Отправьте заявку</h3>
+            <p>Заявка сразу уходит организатору в Telegram. Если отправка недоступна, сайт предложит скопировать готовый текст.</p>
           </article>
           <article class="step-card">
             <span class="step-card__num">04</span>
@@ -156,7 +161,7 @@
             <h3 id="ctaTitle">Заявка занимает пару минут</h3>
             <p id="ctaText">Выберите турнир и заполните форму. Если что-то не получается — напишите организатору, он поможет с заявкой.</p>
           </div>
-          <a class="btn btn--primary btn--block" href="register.html">Подать заявку</a>
+          <a class="btn btn--primary btn--block" href="./register.html">Подать заявку</a>
         </div>
       </div>
     </section>
@@ -166,19 +171,19 @@
     <div class="container site-footer__inner">
       <div>
         <strong data-site-name>Школьная лига</strong> · <span data-site-tagline>турниры по CS 2 и Dota 2</span>
-        <div class="small" id="footerNote">Заявки принимаются на сайте. Статус — по номеру заявки.</div>
+        <div class="small" id="footerNote">Заявки принимаются на сайте. Организатор свяжется с капитаном команды.</div>
         <div class="small" data-site-contact hidden></div>
       </div>
       <div class="site-footer__links">
         <a href="#tournaments">Турниры</a>
-        <a href="register.html">Регистрация</a>
-        <a href="bracket.html">Сетка</a>
-        <a href="editor.html">Редактор данных</a>
+        <a href="./register.html">Регистрация</a>
+        <a href="./bracket.html">Сетка</a>
+        <a href="./editor.html">Редактор данных</a>
       </div>
     </div>
   </footer>
 
-  <script src="js/app.js"></script>
-  <script src="js/home.js"></script>
+  <script src="./js/app.js"></script>
+  <script src="./js/home.js"></script>
 </body>
 </html>
