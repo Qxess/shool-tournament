@@ -38,7 +38,8 @@
         <a class="btn btn--ghost btn--sm" href="./index.html">Открыть сайт</a>
         <button class="btn btn--ghost btn--sm" type="button" data-action="copy-json">Скопировать JSON</button>
         <button class="btn btn--ghost btn--sm" type="button" data-action="import">Импорт</button>
-        <button class="btn btn--primary btn--sm" type="button" data-action="download">Скачать site.json</button>
+        <button class="btn btn--primary btn--sm" type="button" data-action="save-online">Сохранить на сайте</button>
+        <button class="btn btn--ghost btn--sm" type="button" data-action="download">Скачать site.json</button>
         <button class="btn btn--ghost btn--sm" type="button" data-action="logout">Выйти</button>
         <input type="file" id="importInput" accept=".json,application/json" hidden>
       </div>
@@ -150,7 +151,7 @@
                 <span class="small muted" id="botStatus"></span>
               </div>
               <div class="field editor-span">
-                <p class="small muted">Токен бота и ID чата хранятся в переменных окружения Netlify и на сайте не публикуются. Как устроен и как настроен посредник — в файле <code>netlify/README.md</code>.</p>
+                <p class="small muted">Токен бота и ID чата хранятся в переменных окружения Netlify и на сайте не публикуются. Турниры и тексты сохраняются кнопкой «Сохранить на сайте»: данные лежат в хранилище Netlify и сразу видны всем. Инструкция — в файле <code>netlify/README.md</code>.</p>
               </div>
             </div>
           </div>

@@ -1,4 +1,5 @@
-/* Общие утилиты статического сайта. Данные берутся из data/site.json. */
+/* Общие утилиты статического сайта. Данные берутся с Netlify (если админка
+   уже что-то сохраняла) или из data/site.json в репозитории. */
 (function () {
   // Путь считаем от самого app.js, а не от адреса страницы: так data/site.json
   // находится правильно и в корне сайта, и в любой подпапке GitHub Pages.
@@ -6,6 +7,45 @@
   const DATA_URL = scriptUrl
     ? new URL('../data/site.json', scriptUrl).href
     : './data/site.json';
+
+  const REMOTE_TIMEOUT_MS = 2500;
+
+  function normalizeRelay(value) {
+    return String(value || '').trim().replace(/\/+$/, '');
+  }
+
+  function isValidData(data) {
+    return Boolean(
+      data
+      && typeof data === 'object'
+      && data.site
+      && typeof data.site === 'object'
+      && Array.isArray(data.tournaments)
+    );
+  }
+
+  // Свежие данные, сохранённые из админки, лежат в Netlify. Если их ещё нет
+  // или посредник недоступен, сайт работает на data/site.json из репозитория.
+  async function fetchSavedData(relay) {
+    if (!relay) return null;
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), REMOTE_TIMEOUT_MS) : null;
+    try {
+      const response = await fetch(`${relay}/data?v=${Date.now()}`, {
+        cache: 'no-store',
+        signal: controller?.signal
+      });
+      if (!response.ok) return null;
+      const data = await response.json();
+      if (!isValidData(data)) return null;
+      if (!normalizeRelay(data.site.relayUrl)) data.site.relayUrl = relay;
+      return data;
+    } catch {
+      return null;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
 
   const App = {
     data: null,
@@ -19,9 +59,11 @@
           if (!response.ok) throw new Error(`Не удалось загрузить данные (${response.status})`);
           return response.json();
         })
-        .then((data) => {
-          this.data = data;
-          return data;
+        .then(async (local) => {
+          const relay = normalizeRelay(local?.site?.relayUrl);
+          const remote = await fetchSavedData(relay);
+          this.data = remote || local;
+          return this.data;
         })
         .finally(() => {
           this.dataPromise = null;

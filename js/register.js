@@ -162,7 +162,7 @@ const TG_CHAT_ID = '';
 
   function validateRoster(main, subs) {
     if (main.some((player) => !player.nick)) {
-      return 'Укажите никнейм всех пяти игроков основного состава.';
+      return 'Укажите фамилию и имя всех пяти игроков основного состава.';
     }
     if (main.some((player) => !player.grade)) {
       return 'Укажите класс каждого игрока основного состава, например «9А».';
@@ -170,7 +170,7 @@ const TG_CHAT_ID = '';
 
     for (const player of subs) {
       if (!player.nick && !player.grade) continue;
-      if (!player.nick) return 'Укажите никнейм запасного игрока или очистите его класс.';
+      if (!player.nick) return 'Укажите фамилию и имя запасного игрока или очистите его класс.';
       if (!player.grade) return 'Укажите класс запасного игрока, например «9Б».';
     }
 

@@ -1,6 +1,7 @@
 /* Редактор статического site.json: тексты, турниры, команды и сетки. */
 (function () {
   const STORAGE_KEY = 'sa_static_editor_v1';
+  const SAVE_KEY = 'sa_save_key';
   const AUTH_KEY = 'sa_admin_auth';
   const ADMIN_PASSWORD_HASH = '2030019012607682';
 
@@ -15,7 +16,7 @@
       'Заявку отправляет капитан. Организатор проверит состав и классы игроков, после одобрения команда появится в списке участников и попадёт в жеребьёвку.',
     rulesTitle: 'Коротко о правилах',
     rules: [
-      'Состав — 5 основных игроков и до 3 запасных. У каждого игрока указывается никнейм и класс.',
+      'Состав — 5 основных игроков и до 3 запасных. У каждого игрока указываются фамилия, имя и класс.',
       'Заявку отправляет капитан команды. Участвуют только ученики школы №149; дубли названий не принимаются.',
       'CS 2: матчи первой стадии — Bo1, финал — Bo3. Dota 2: плей-офф Bo3, финал Bo5.',
       'Организатор может изменить формат матча и состав участников до начала игры.',
@@ -278,6 +279,10 @@
       relayUrl: String(state.data.site.relayUrl || '').trim().replace(/\/+$/, ''),
       rules: (state.data.site.rules || []).map((rule) => String(rule).trim()).filter(Boolean)
     };
+
+    // Секреты прямого подключения к Telegram в публичный site.json не попадают.
+    delete site.botToken;
+    delete site.botChatId;
 
     const tournaments = state.data.tournaments.map((tournament) => {
       const teams = tournament.teams.map((team) => ({
@@ -977,6 +982,80 @@
   /* Верхняя панель                                                      */
   /* ------------------------------------------------------------------ */
 
+  function readSaveKey() {
+    try {
+      return localStorage.getItem(SAVE_KEY) || '';
+    } catch {
+      return '';
+    }
+  }
+
+  function rememberSaveKey(value) {
+    try {
+      localStorage.setItem(SAVE_KEY, value);
+    } catch {
+      // Приватный режим может запрещать localStorage.
+    }
+  }
+
+  function forgetSaveKey() {
+    try {
+      localStorage.removeItem(SAVE_KEY);
+    } catch {
+      // ignore
+    }
+  }
+
+  async function saveOnline() {
+    const site = state.data.site;
+    const relay = String(site.relayUrl || '').trim().replace(/\/+$/, '');
+    if (!relay) {
+      App.toast('Сначала укажите адрес посредника в блоке «Заявки в Telegram»', 'error');
+      return;
+    }
+
+    let key = readSaveKey();
+    if (!key) {
+      const entered = window.prompt('Введите ключ сохранения. Его выдаёт организатор сайта.');
+      if (!entered) return;
+      key = entered.trim();
+      if (!key) return;
+      rememberSaveKey(key);
+    }
+
+    if (!window.confirm('Опубликовать изменения на сайте? Их сразу увидят все посетители.')) {
+      return;
+    }
+
+    setStatus('Сохраняем на сайте…', 'is-dirty');
+    try {
+      const response = await fetch(`${relay}/save`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ key, data: buildExport() })
+      });
+      const result = await response.json().catch(() => null);
+      if (!result?.ok) {
+        if (response.status === 403) forgetSaveKey();
+        throw new Error(result?.error || `Сервер ответил кодом ${response.status}.`);
+      }
+
+      state.dirty = false;
+      clearTimeout(draftTimer);
+      try {
+        localStorage.removeItem(STORAGE_KEY);
+      } catch {
+        // ignore
+      }
+      if (ui.banner) ui.banner.hidden = true;
+      setStatus('Сохранено на сайте', 'is-saved');
+      App.toast('Изменения сохранены на сайте', 'ok');
+    } catch (error) {
+      setStatus('Не удалось сохранить на сайте', 'is-dirty');
+      App.toast(`Не удалось сохранить: ${error.message}`, 'error');
+    }
+  }
+
   function downloadJson() {
     const json = JSON.stringify(buildExport(), null, 2);
     const blob = new Blob([`${json}\n`], { type: 'application/json;charset=utf-8' });
@@ -1030,6 +1109,9 @@
     switch (action) {
       case 'download':
         downloadJson();
+        break;
+      case 'save-online':
+        saveOnline();
         break;
       case 'copy-json':
         copyJson();
