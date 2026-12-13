@@ -1,16 +1,24 @@
 /* ============================================================================
    НАСТРОЙКИ ОТПРАВКИ ЗАЯВОК В TELEGRAM
    ----------------------------------------------------------------------------
-   1. Создайте бота у @BotFather и скопируйте его токен.
-   2. Напишите боту /start, чтобы он мог присылать вам сообщения.
-   3. Вставьте токен и ID чата в константы ниже.
-   ID чата можно узнать у @userinfobot или из настроек бота в редакторе.
+   Из российских сетей api.telegram.org часто заблокирован, поэтому браузер
+   не может отправить сообщение напрямую. Заявки идут через посредника —
+   функцию Netlify из папки netlify/ проекта. Токен бота хранится в
+   переменных окружения Netlify, а не в этом файле.
 
-   ВАЖНО: файл публичный, поэтому используйте отдельного бота для заявок.
-   Если токен попадёт в чужие руки — перевыпустите его в @BotFather.
+   1. Разверните посредника (инструкция — netlify/README.md).
+   2. Напишите боту /start, иначе он не сможет присылать сообщения.
+   3. Вставьте адрес посредника в TG_RELAY_URL ниже. Его же можно указать в
+      редакторе сайта: блок «Заявки в Telegram», затем сохранить site.json.
+
+   Резервный вариант — прямая отправка (работает только без блокировки
+   Telegram, например через VPN). Для него заполните TG_BOT_TOKEN и
+   TG_CHAT_ID. Файл публичный: не публикуйте токен основного бота, а если
+   он попал в чужие руки — перевыпустите его в @BotFather.
    ========================================================================== */
-const TG_BOT_TOKEN = 'ВСТАВЬТЕ_ТОКЕН_СЮДА';
-const TG_CHAT_ID = 'ВСТАВЬТЕ_CHAT_ID_СЮДА';
+const TG_RELAY_URL = 'ВСТАВЬТЕ_АДРЕС_ПОСРЕДНИКА';
+const TG_BOT_TOKEN = '';
+const TG_CHAT_ID = '';
 
 (function () {
   const ui = {
@@ -31,15 +39,21 @@ const TG_CHAT_ID = 'ВСТАВЬТЕ_CHAT_ID_СЮДА';
     tournaments: [],
     site: null,
     telegramUrl: '',
-    bot: { token: '', chatId: '', ready: false }
+    bot: { relay: '', token: '', chatId: '', ready: false }
   };
 
-  const PLACEHOLDER = /ВСТАВЬТЕ|PASTE|YOUR_|CHAT_ID_СЮДА/i;
+  const PLACEHOLDER = /ВСТАВЬТЕ|PASTE|YOUR_|CHAT_ID_СЮДА|АДРЕС_WORKER|АДРЕС_ПОСРЕДНИКА/i;
 
   function readBot(site) {
-    // Константы в начале файла имеют приоритет. Если они не заполнены,
-    // берём настройки из редактора (data/site.json) — так форма продолжает
-    // работать, даже если бот настроен через админку.
+    // Адрес посредника в начале файла имеет приоритет. Если он не заполнен,
+    // берём значение из редактора (data/site.json) — так форма продолжает
+    // работать, даже если посредника настроили через админку.
+    const relayConstant = String(TG_RELAY_URL || '').trim().replace(/\/+$/, '');
+    const relay = relayConstant && !PLACEHOLDER.test(relayConstant)
+      ? relayConstant
+      : String(site?.relayUrl || '').trim().replace(/\/+$/, '');
+
+    // Резервный вариант — прямая отправка в Telegram.
     const tokenConstant = String(TG_BOT_TOKEN || '').trim();
     const chatConstant = String(TG_CHAT_ID || '').trim();
     const token = tokenConstant && !PLACEHOLDER.test(tokenConstant)
@@ -48,7 +62,8 @@ const TG_CHAT_ID = 'ВСТАВЬТЕ_CHAT_ID_СЮДА';
     const chatId = chatConstant && !PLACEHOLDER.test(chatConstant)
       ? chatConstant
       : String(site?.botChatId || '').trim();
-    return { token, chatId, ready: Boolean(token && chatId) };
+
+    return { relay, token, chatId, ready: Boolean(relay || (token && chatId)) };
   }
 
   function renderContacts() {
@@ -75,7 +90,7 @@ const TG_CHAT_ID = 'ВСТАВЬТЕ_CHAT_ID_СЮДА';
     if (ui.submitHint) {
       ui.submitHint.textContent = state.bot.ready
         ? 'Заявка сразу уйдёт организатору в Telegram.'
-        : 'Отправка ещё не настроена: добавьте токен и ID чата в js/register.js.';
+        : 'Отправка ещё не настроена: укажите адрес посредника в редакторе или js/register.js.';
     }
   }
 
@@ -202,11 +217,33 @@ const TG_CHAT_ID = 'ВСТАВЬТЕ_CHAT_ID_СЮДА';
   }
 
   async function sendToBot(text) {
-    const { token, chatId } = state.bot;
+    const { relay, token, chatId } = state.bot;
+
+    if (relay) {
+      try {
+        const response = await fetch(`${relay}/send`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text })
+        });
+        const result = await response.json().catch(() => null);
+        if (result?.ok) return { ok: true };
+        return {
+          ok: false,
+          error: result?.error || `Сервер отправки ответил кодом ${response.status}.`
+        };
+      } catch {
+        return {
+          ok: false,
+          error: 'Не удалось связаться с сервером отправки. Проверьте интернет и попробуйте ещё раз.'
+        };
+      }
+    }
+
     if (!token || !chatId) {
       return {
         ok: false,
-        error: 'отправка не настроена. Укажите TG_BOT_TOKEN и TG_CHAT_ID в js/register.js.'
+        error: 'отправка не настроена. Укажите адрес посредника в js/register.js.'
       };
     }
 
@@ -297,7 +334,7 @@ const TG_CHAT_ID = 'ВСТАВЬТЕ_CHAT_ID_СЮДА';
     }
 
     if (!state.bot.ready) {
-      ui.formError.textContent = 'Отправка пока не настроена: добавьте TG_BOT_TOKEN и TG_CHAT_ID в js/register.js.';
+      ui.formError.textContent = 'Отправка пока не настроена: укажите адрес посредника в редакторе сайта или в js/register.js.';
       return;
     }
 

@@ -136,22 +136,21 @@
           </div>
           <div class="panel__body">
             <div class="editor-grid">
+              <div class="field editor-span">
+                <label for="relayUrl">Адрес отправки заявок (посредник)</label>
+                <input class="input" id="relayUrl" data-site-field="relayUrl" maxlength="300" placeholder="https://school-149-applications.netlify.app">
+              </div>
               <div class="field">
                 <label for="botLink">Ссылка на бота</label>
                 <input class="input" id="botLink" data-site-field="botLink" maxlength="200" placeholder="https://t.me/MyBot">
               </div>
               <div class="field">
-                <label for="botToken">Токен бота</label>
-                <input class="input" id="botToken" data-site-field="botToken" maxlength="200" autocomplete="off" placeholder="123456789:AA...">
-              </div>
-              <div class="field">
-                <label for="botChatId">ID чата</label>
-                <input class="input" id="botChatId" data-site-field="botChatId" maxlength="64" placeholder="123456789">
-              </div>
-              <div class="field">
                 <label>&nbsp;</label>
                 <button class="btn btn--primary" type="button" data-action="test-bot">Проверить подключение</button>
                 <span class="small muted" id="botStatus"></span>
+              </div>
+              <div class="field editor-span">
+                <p class="small muted">Токен бота и ID чата хранятся в переменных окружения Netlify и на сайте не публикуются. Как устроен и как настроен посредник — в файле <code>netlify/README.md</code>.</p>
               </div>
             </div>
           </div>

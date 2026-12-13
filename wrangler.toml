@@ -1,0 +1,12 @@
+name = "school-149-applications"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+# Секреты задаются командами (в файл их не записывают):
+#   npx wrangler secret put TG_BOT_TOKEN
+#   npx wrangler secret put TG_CHAT_ID
+#
+# Необязательные переменные:
+# [vars]
+# ALLOWED_ORIGINS = "https://имя-пользователя.github.io,http://localhost:4173"
+# TG_THREAD_ID = "12"

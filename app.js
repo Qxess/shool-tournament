@@ -103,7 +103,10 @@
     },
 
     botReady(site) {
-      return Boolean(String(site?.botToken || '').trim() && String(site?.botChatId || '').trim());
+      return Boolean(
+        String(site?.relayUrl || '').trim()
+        || (String(site?.botToken || '').trim() && String(site?.botChatId || '').trim())
+      );
     },
 
     statusLabel(status) {
