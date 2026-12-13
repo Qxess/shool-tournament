@@ -18,7 +18,7 @@
   };
 
   function siteName() {
-    return App.data?.site?.siteName || 'Школьная лига';
+    return App.data?.site?.siteName || 'Лига школы №149';
   }
 
   function renderTabs() {
@@ -67,7 +67,7 @@
   function renderPage(tournament) {
     document.title = `${tournament.name} — сетка | ${siteName()}`;
     elements.title.textContent = tournament.name;
-    elements.subtitle.textContent = tournament.description || `Школьный турнир по ${App.gameName(tournament.game)}`;
+    elements.subtitle.textContent = tournament.description || `Турнир школы №149 по ${App.gameName(tournament.game)}`;
 
     renderTabs();
     renderChampion(tournament);

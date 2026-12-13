@@ -109,7 +109,7 @@
 
         <div class="tournament-card__body">
           <h3>${App.esc(tournament.name)}</h3>
-          <p class="tournament-card__desc">${App.esc(tournament.description || 'Школьный турнир по ' + App.gameName(tournament.game))}</p>
+          <p class="tournament-card__desc">${App.esc(tournament.description || 'Турнир школы №149 по ' + App.gameName(tournament.game))}</p>
 
           <div class="tournament-card__meta">
             <span><b>${tournament.teamsCount}</b> ${App.esc(App.pluralTeams(tournament.teamsCount))}</span>

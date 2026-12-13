@@ -1,23 +1,35 @@
+/* ============================================================================
+   НАСТРОЙКИ ОТПРАВКИ ЗАЯВОК В TELEGRAM
+   ----------------------------------------------------------------------------
+   Из российских сетей api.telegram.org часто заблокирован, поэтому браузер
+   не может отправить сообщение напрямую. Заявки идут через посредника —
+   функцию Netlify из папки netlify/ проекта. Токен бота хранится в
+   переменных окружения Netlify, а не в этом файле.
+
+   1. Разверните посредника (инструкция — netlify/README.md).
+   2. Напишите боту /start, иначе он не сможет присылать сообщения.
+   3. Вставьте адрес посредника в TG_RELAY_URL ниже. Его же можно указать в
+      редакторе сайта: блок «Заявки в Telegram», затем сохранить site.json.
+
+   Резервный вариант — прямая отправка (работает только без блокировки
+   Telegram, например через VPN). Для него заполните TG_BOT_TOKEN и
+   TG_CHAT_ID. Файл публичный: не публикуйте токен основного бота, а если
+   он попал в чужие руки — перевыпустите его в @BotFather.
+   ========================================================================== */
+const TG_RELAY_URL = 'ВСТАВЬТЕ_АДРЕС_ПОСРЕДНИКА';
+const TG_BOT_TOKEN = '';
+const TG_CHAT_ID = '';
+
 (function () {
   const ui = {
     formCard: document.getElementById('formCard'),
     form: document.getElementById('registerForm'),
     tournament: document.getElementById('tournament'),
     tournamentHint: document.getElementById('tournamentHint'),
+    formNotice: document.getElementById('formNotice'),
     formError: document.getElementById('formError'),
     submitBtn: document.getElementById('submitBtn'),
     submitHint: document.getElementById('submitHint'),
-    successCard: document.getElementById('successCard'),
-    successEyebrow: document.getElementById('successEyebrow'),
-    successTitle: document.getElementById('successTitle'),
-    successText: document.getElementById('successText'),
-    successMeta: document.getElementById('successMeta'),
-    applicationText: document.getElementById('applicationText'),
-    openTelegramBtn: document.getElementById('openTelegramBtn'),
-    copyAgainBtn: document.getElementById('copyAgainBtn'),
-    downloadBtn: document.getElementById('downloadBtn'),
-    againBtn: document.getElementById('againBtn'),
-    successBracket: document.getElementById('successBracket'),
     registerEmpty: document.getElementById('registerEmpty'),
     contactText: document.getElementById('contactText'),
     asideTelegram: document.getElementById('asideTelegram')
@@ -27,18 +39,31 @@
     tournaments: [],
     site: null,
     telegramUrl: '',
-    bot: { token: '', chatId: '', ready: false },
-    last: null
+    bot: { relay: '', token: '', chatId: '', ready: false }
   };
 
-  function readBot(site) {
-    const token = String(site?.botToken || '').trim();
-    const chatId = String(site?.botChatId || '').trim();
-    return { token, chatId, ready: Boolean(token && chatId) };
-  }
+  const PLACEHOLDER = /ВСТАВЬТЕ|PASTE|YOUR_|CHAT_ID_СЮДА|АДРЕС_WORKER|АДРЕС_ПОСРЕДНИКА/i;
 
-  function defaultSubmitLabel() {
-    return state.bot.ready ? 'Отправить заявку' : 'Собрать заявку';
+  function readBot(site) {
+    // Адрес посредника в начале файла имеет приоритет. Если он не заполнен,
+    // берём значение из редактора (data/site.json) — так форма продолжает
+    // работать, даже если посредника настроили через админку.
+    const relayConstant = String(TG_RELAY_URL || '').trim().replace(/\/+$/, '');
+    const relay = relayConstant && !PLACEHOLDER.test(relayConstant)
+      ? relayConstant
+      : String(site?.relayUrl || '').trim().replace(/\/+$/, '');
+
+    // Резервный вариант — прямая отправка в Telegram.
+    const tokenConstant = String(TG_BOT_TOKEN || '').trim();
+    const chatConstant = String(TG_CHAT_ID || '').trim();
+    const token = tokenConstant && !PLACEHOLDER.test(tokenConstant)
+      ? tokenConstant
+      : String(site?.botToken || '').trim();
+    const chatId = chatConstant && !PLACEHOLDER.test(chatConstant)
+      ? chatConstant
+      : String(site?.botChatId || '').trim();
+
+    return { relay, token, chatId, ready: Boolean(relay || (token && chatId)) };
   }
 
   function renderContacts() {
@@ -50,10 +75,8 @@
       ui.contactText.textContent = site.contact;
     } else if (state.bot.ready) {
       ui.contactText.textContent = 'Заявки приходят организатору в Telegram.';
-    } else if (state.telegramUrl) {
-      ui.contactText.textContent = 'Заявку можно отправить организатору в Telegram.';
     } else {
-      ui.contactText.textContent = 'Организатор ещё не указал контакт. Заявку можно сохранить и передать лично.';
+      ui.contactText.textContent = 'Организатор ещё не указал контакт. Заявку можно передать лично.';
     }
 
     if (state.telegramUrl) {
@@ -66,11 +89,8 @@
 
     if (ui.submitHint) {
       ui.submitHint.textContent = state.bot.ready
-        ? 'Заявка сразу отправится организатору в Telegram.'
-        : 'Сайт подготовит текст заявки. Отправить его можно в Telegram или любым другим способом.';
-    }
-    if (ui.submitBtn && !ui.submitBtn.dataset.busy) {
-      ui.submitBtn.textContent = defaultSubmitLabel();
+        ? 'Заявка сразу уйдёт организатору в Telegram.'
+        : 'Отправка ещё не настроена: укажите адрес посредника в редакторе или js/register.js.';
     }
   }
 
@@ -85,7 +105,9 @@
   function syncTournamentState() {
     const tournament = selectedTournament();
     const isOpen = tournament?.status === 'open';
-    ui.submitBtn.disabled = !isOpen;
+    if (!ui.submitBtn.dataset.busy) {
+      ui.submitBtn.disabled = !isOpen;
+    }
 
     if (!tournament) {
       ui.tournamentHint.textContent = '';
@@ -125,77 +147,111 @@
     syncTournamentState();
   }
 
-  function collectPlayers() {
-    const main = [...ui.form.querySelectorAll('input[name="player"]')]
-      .map((input) => input.value.replace(/\s+/g, ' ').trim())
-      .filter(Boolean);
-    const subs = [...ui.form.querySelectorAll('input[name="sub"]')]
-      .map((input) => input.value.replace(/\s+/g, ' ').trim())
-      .filter(Boolean);
-    return { main, subs, all: main.concat(subs) };
+  function clean(value) {
+    return String(value || '').replace(/\s+/g, ' ').trim();
   }
 
-  function validatePlayers(players) {
-    if (players.main.length !== 5) {
-      return 'Заполните всех пять игроков основного состава.';
+  function collectRoster(nickName, className) {
+    const nickInputs = [...ui.form.querySelectorAll(`input[name="${nickName}"]`)];
+    const classInputs = [...ui.form.querySelectorAll(`input[name="${className}"]`)];
+    return nickInputs.map((input, index) => ({
+      nick: clean(input.value),
+      grade: clean(classInputs[index]?.value)
+    }));
+  }
+
+  function validateRoster(main, subs) {
+    if (main.some((player) => !player.nick)) {
+      return 'Укажите никнейм всех пяти игроков основного состава.';
     }
+    if (main.some((player) => !player.grade)) {
+      return 'Укажите класс каждого игрока основного состава, например «9А».';
+    }
+
+    for (const player of subs) {
+      if (!player.nick && !player.grade) continue;
+      if (!player.nick) return 'Укажите никнейм запасного игрока или очистите его класс.';
+      if (!player.grade) return 'Укажите класс запасного игрока, например «9Б».';
+    }
+
     const seen = new Set();
-    for (const player of players.all) {
-      const key = player.toLocaleLowerCase('ru');
-      if (seen.has(key)) return `Игрок «${player}» указан дважды.`;
+    for (const player of main.concat(subs.filter((item) => item.nick))) {
+      const key = player.nick.toLocaleLowerCase('ru');
+      if (seen.has(key)) return `Игрок «${player.nick}» указан дважды.`;
       seen.add(key);
     }
     return '';
   }
 
-  function buildText(tournament, teamName, captain, school, players) {
+  function escapeTelegram(value) {
+    return String(value ?? '').replace(/[&<>]/g, (character) => ({
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;'
+    }[character]));
+  }
+
+  function buildText(tournament, teamName, captain, roster) {
+    const esc = escapeTelegram;
     const lines = [
-      `Заявка на турнир: ${tournament.name} (${App.gameName(tournament.game)})`,
-      `Команда: ${teamName}`,
-      `Капитан: ${captain}`,
-      `Школа и класс: ${school}`,
+      '🏆 <b>Новая заявка на турнир</b>',
       '',
-      'Основной состав:',
-      ...players.main.map((player, index) => `${index + 1}. ${player}`)
+      `<b>Турнир:</b> ${esc(App.gameName(tournament.game))} · ${esc(tournament.name)}`,
+      `<b>Команда:</b> ${esc(teamName)}`,
+      `<b>Капитан:</b> ${esc(captain)}`,
+      '',
+      '<b>Основной состав</b>',
+      ...roster.main.map((player, index) => `${index + 1}. ${esc(player.nick)} — ${esc(player.grade)}`)
     ];
 
-    if (players.subs.length) {
-      lines.push('', 'Запасные:', ...players.subs.map((player, index) => `${index + 1}. ${player}`));
+    if (roster.subs.length) {
+      lines.push(
+        '',
+        '<b>Запасные</b>',
+        ...roster.subs.map((player, index) => `${index + 1}. ${esc(player.nick)} — ${esc(player.grade)}`)
+      );
     }
 
-    lines.push('', `Отправлено с сайта «${state.site?.siteName || 'Школьная лига'}»`);
+    lines.push('', `<i>Отправлено с сайта «${esc(state.site?.siteName || 'Лига школы №149')}»</i>`);
     return lines.join('\n');
   }
 
-  async function copyText(text) {
-    try {
-      await navigator.clipboard.writeText(text);
-      return true;
-    } catch {
-      // Резервный способ для браузеров без Clipboard API.
-    }
-
-    try {
-      const textarea = document.createElement('textarea');
-      textarea.value = text;
-      textarea.style.position = 'fixed';
-      textarea.style.opacity = '0';
-      document.body.appendChild(textarea);
-      textarea.select();
-      const ok = document.execCommand('copy');
-      textarea.remove();
-      return ok;
-    } catch {
-      return false;
-    }
-  }
-
   async function sendToBot(text) {
-    const { token, chatId } = state.bot;
+    const { relay, token, chatId } = state.bot;
+
+    if (relay) {
+      try {
+        const response = await fetch(`${relay}/send`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text })
+        });
+        const result = await response.json().catch(() => null);
+        if (result?.ok) return { ok: true };
+        return {
+          ok: false,
+          error: result?.error || `Сервер отправки ответил кодом ${response.status}.`
+        };
+      } catch {
+        return {
+          ok: false,
+          error: 'Не удалось связаться с сервером отправки. Проверьте интернет и попробуйте ещё раз.'
+        };
+      }
+    }
+
+    if (!token || !chatId) {
+      return {
+        ok: false,
+        error: 'отправка не настроена. Укажите адрес посредника в js/register.js.'
+      };
+    }
+
     const endpoint = `https://api.telegram.org/bot${token}/sendMessage`;
     const body = new URLSearchParams({
       chat_id: chatId,
       text,
+      parse_mode: 'HTML',
       disable_web_page_preview: 'true'
     });
 
@@ -205,67 +261,52 @@
       if (result?.ok) return { ok: true };
       return {
         ok: false,
-        error: result?.description || `Telegram ответил кодом ${response.status}`
+        error: result?.description || `Telegram ответил кодом ${response.status}.`
       };
-    } catch (error) {
-      // Если Telegram не отдал CORS-заголовки, пробуем непрозрачный запрос:
-      // он всё равно доставляет сообщение, но ответ прочитать нельзя.
-      try {
-        await fetch(endpoint, { method: 'POST', mode: 'no-cors', body });
-        return { ok: true };
-      } catch {
-        return { ok: false, error: error.message };
-      }
+    } catch {
+      return {
+        ok: false,
+        error: 'Проверьте интернет и попробуйте ещё раз.'
+      };
     }
   }
 
-  function showSuccess(tournament, payload, mode) {
-    const sent = mode === 'sent';
-    const fallback = mode === 'fallback';
-
-    ui.formCard.hidden = true;
-    ui.registerEmpty.hidden = true;
-    ui.successCard.hidden = false;
-
-    if (ui.successEyebrow) {
-      ui.successEyebrow.textContent = sent ? 'Заявка отправлена' : 'Заявка готова';
-    }
-    ui.successTitle.textContent = sent
-      ? 'Заявка у организатора'
-      : fallback
-        ? 'Отправьте вручную'
-        : 'Остался один шаг';
-    ui.successText.textContent = sent
-      ? 'Заявка отправлена организатору в Telegram. Ответ придёт в чат с ботом.'
-      : fallback
-        ? 'Автоматическая отправка не удалась. Текст уже скопирован — откройте Telegram и отправьте его вручную.'
-        : state.telegramUrl
-          ? 'Текст заявки уже скопирован. Откройте чат с организатором и вставьте его в сообщение.'
-          : 'Текст заявки готов. Скопируйте его и передайте организатору удобным способом.';
-
-    ui.successMeta.innerHTML = `
-      <div><dt>Турнир</dt><dd>${App.esc(App.gameName(tournament.game))} · ${App.esc(tournament.name)}</dd></div>
-      <div><dt>Команда</dt><dd>${App.esc(payload.teamName)}</dd></div>
-      <div><dt>Капитан</dt><dd>${App.esc(payload.captain)}</dd></div>
-      <div><dt>Школа</dt><dd>${App.esc(payload.school)}</dd></div>`;
-
-    ui.applicationText.value = payload.text;
-    ui.successBracket.href = `./bracket.html?id=${encodeURIComponent(tournament.id)}`;
-
-    if (state.telegramUrl) {
-      ui.openTelegramBtn.href = state.telegramUrl;
-      ui.openTelegramBtn.textContent = 'Открыть бота';
-      ui.openTelegramBtn.hidden = false;
+  function setBusy(busy) {
+    if (busy) {
+      ui.submitBtn.dataset.busy = '1';
+      ui.submitBtn.disabled = true;
+      ui.submitBtn.textContent = 'Отправка...';
+      ui.submitBtn.setAttribute('aria-busy', 'true');
     } else {
-      ui.openTelegramBtn.hidden = true;
+      delete ui.submitBtn.dataset.busy;
+      ui.submitBtn.removeAttribute('aria-busy');
+      ui.submitBtn.textContent = 'Отправить заявку';
+      syncTournamentState();
     }
+  }
 
-    ui.successCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  function showNotice(message) {
+    ui.formNotice.innerHTML = `${App.icon('check', 16)}<span>${App.esc(message)}</span>`;
+    ui.formNotice.hidden = false;
+  }
+
+  function hideNotice() {
+    ui.formNotice.hidden = true;
+    ui.formNotice.innerHTML = '';
+  }
+
+  function resetForm(tournamentId) {
+    ui.form.reset();
+    if (tournamentId && [...ui.tournament.options].some((option) => option.value === tournamentId)) {
+      ui.tournament.value = tournamentId;
+    }
+    syncTournamentState();
   }
 
   async function handleSubmit(event) {
     event.preventDefault();
     ui.formError.textContent = '';
+    hideNotice();
 
     const tournament = selectedTournament();
     if (!tournament || tournament.status !== 'open') {
@@ -273,95 +314,56 @@
       return;
     }
 
-    const players = collectPlayers();
-    const playerError = validatePlayers(players);
-    if (playerError) {
-      ui.formError.textContent = playerError;
+    const main = collectRoster('player', 'playerClass');
+    const subs = collectRoster('sub', 'subClass');
+    const rosterError = validateRoster(main, subs);
+    if (rosterError) {
+      ui.formError.textContent = rosterError;
       return;
     }
 
-    const teamName = ui.form.teamName.value.replace(/\s+/g, ' ').trim();
-    const captain = ui.form.captain.value.replace(/\s+/g, ' ').trim();
-    const school = ui.form.school.value.replace(/\s+/g, ' ').trim();
-    const text = buildText(tournament, teamName, captain, school, players);
+    const teamName = clean(ui.form.elements.teamName.value);
+    const captain = clean(ui.form.elements.captain.value);
+    if (teamName.length < 2) {
+      ui.formError.textContent = 'Укажите название команды.';
+      return;
+    }
+    if (captain.length < 2) {
+      ui.formError.textContent = 'Укажите контакт капитана.';
+      return;
+    }
 
-    ui.submitBtn.dataset.busy = '1';
-    ui.submitBtn.disabled = true;
-    ui.submitBtn.textContent = state.bot.ready ? 'Отправляем…' : 'Готовим…';
+    if (!state.bot.ready) {
+      ui.formError.textContent = 'Отправка пока не настроена: укажите адрес посредника в редакторе сайта или в js/register.js.';
+      return;
+    }
 
+    const roster = {
+      main,
+      subs: subs.filter((player) => player.nick)
+    };
+    const text = buildText(tournament, teamName, captain, roster);
+
+    setBusy(true);
     try {
-      const copied = await copyText(text);
-      state.last = { text, teamName, tournamentId: tournament.id, sent: false };
-
-      if (state.bot.ready) {
-        const result = await sendToBot(text);
-        if (result.ok) {
-          state.last.sent = true;
-          showSuccess(tournament, { text, teamName, captain, school }, 'sent');
-          App.toast('Заявка отправлена в Telegram', 'ok');
-          return;
-        }
-
-        showSuccess(tournament, { text, teamName, captain, school }, 'fallback');
-        App.toast(`Не удалось отправить автоматически: ${result.error}`, 'error');
+      const result = await sendToBot(text);
+      if (result.ok) {
+        showNotice('Заявка успешно отправлена организаторам!');
+        App.toast('Заявка успешно отправлена организаторам!', 'ok');
+        resetForm(tournament.id);
         return;
       }
-
-      showSuccess(tournament, { text, teamName, captain, school }, 'manual');
-      if (copied) {
-        App.toast('Текст заявки скопирован', 'ok');
-      } else {
-        App.toast('Скопируйте текст заявки вручную', 'error');
-      }
-
-      if (state.telegramUrl) {
-        window.open(state.telegramUrl, '_blank', 'noopener');
-      }
+      ui.formError.textContent = `Не удалось отправить заявку. ${result.error}`;
+      App.toast('Не удалось отправить заявку', 'error');
     } finally {
-      delete ui.submitBtn.dataset.busy;
-      ui.submitBtn.disabled = false;
-      ui.submitBtn.textContent = defaultSubmitLabel();
+      setBusy(false);
     }
   }
 
   ui.form.addEventListener('submit', handleSubmit);
   ui.tournament.addEventListener('change', syncTournamentState);
-
-  ui.copyAgainBtn.addEventListener('click', async () => {
-    if (!state.last) return;
-    const ok = await copyText(state.last.text);
-    App.toast(ok ? 'Скопировано' : 'Не удалось скопировать — выделите текст вручную', ok ? 'ok' : 'error');
-  });
-
-  ui.downloadBtn.addEventListener('click', () => {
-    if (!state.last) return;
-    const safeName = state.last.teamName
-      .toLocaleLowerCase('ru')
-      .replace(/[^a-zа-яё0-9]+/gi, '-')
-      .replace(/^-+|-+$/g, '')
-      .slice(0, 40) || 'zayavka';
-    const blob = new Blob([state.last.text], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `zayavka-${safeName}.txt`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
-  });
-
-  ui.againBtn.addEventListener('click', () => {
-    ui.successCard.hidden = true;
-    ui.formCard.hidden = false;
-    if (!ui.tournament.value) {
-      const firstOpen = state.tournaments.find((tournament) => tournament.status === 'open');
-      if (firstOpen) ui.tournament.value = firstOpen.id;
-    }
-    syncTournamentState();
-    ui.formCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    document.getElementById('teamName')?.focus();
-  });
+  ui.form.addEventListener('input', hideNotice);
+  ui.form.addEventListener('change', hideNotice);
 
   (async function init() {
     try {

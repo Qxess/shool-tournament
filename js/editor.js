@@ -5,32 +5,33 @@
   const ADMIN_PASSWORD_HASH = '2030019012607682';
 
   const DEFAULT_SITE = {
-    siteName: 'Школьная лига',
-    tagline: 'турниры по CS 2 и Dota 2',
-    heroEyebrow: 'Сезон 2026 · регистрация открыта',
-    heroTitle: 'Турниры школ\nпо CS 2 и Dota 2',
+    siteName: 'Лига школы №149',
+    tagline: 'внутренние турниры · Красноярск',
+    heroEyebrow: 'Школа №149 · Красноярск · сезон 2026',
+    heroTitle: 'Турниры школы №149\nпо CS 2 и Dota 2',
     heroLead:
-      'Соберите команду, подайте заявку на сайте и играйте в плей-офф. Сетка, составы и результаты обновляются здесь же — без чатов и таблиц вручную.',
+      'Внутренняя лига школы №149 в Красноярске. Соберите команду, подайте заявку на сайте и играйте в плей-офф. Сетка, составы и результаты обновляются здесь же.',
     registrationNote:
-      'Заявку отправляет капитан. Организатор проверит состав, после одобрения команда появится в списке участников и попадёт в жеребьёвку.',
+      'Заявку отправляет капитан. Организатор проверит состав и классы игроков, после одобрения команда появится в списке участников и попадёт в жеребьёвку.',
     rulesTitle: 'Коротко о правилах',
     rules: [
-      'Состав — 5 основных игроков и до 2 запасных. Все игроки учатся в одной школе.',
-      'Заявку отправляет капитан команды. Дубли команд с одинаковыми названиями не принимаются.',
+      'Состав — 5 основных игроков и до 3 запасных. У каждого игрока указывается никнейм и класс.',
+      'Заявку отправляет капитан команды. Участвуют только ученики школы №149; дубли названий не принимаются.',
       'CS 2: матчи первой стадии — Bo1, финал — Bo3. Dota 2: плей-офф Bo3, финал Bo5.',
       'Организатор может изменить формат матча и состав участников до начала игры.',
       'Результат матча засчитывается после подтверждения организатором. Неявка — техническое поражение.',
-      'Расписание матчей публикуется на сайте и в школьном чате турнира.'
+      'Расписание матчей публикуется на сайте и в чате турнира школы №149.'
     ],
     ctaTitle: 'Заявка занимает пару минут',
     ctaText:
-      'Выберите турнир и заполните форму. Если что-то не получается — напишите организатору, он поможет с заявкой.',
+      'Выберите турнир и заполните форму. Если что-то не получается — напишите организатору школы №149, он поможет с заявкой.',
     contact: '',
     telegram: '',
     botLink: '',
+    relayUrl: '',
     botToken: '',
     botChatId: '',
-    footerNote: 'Заявки принимаются на сайте. Организатор свяжется с капитаном команды.'
+    footerNote: 'Внутренние турниры школы №149, Красноярск. Организатор свяжется с капитаном команды.'
   };
 
   const state = {
@@ -225,6 +226,7 @@
       : String(site.rules || '').split(/\r?\n/).map((rule) => rule.trim()).filter(Boolean);
     site.telegram = String(site.telegram || '').replace(/^@/, '').trim();
     site.botLink = String(site.botLink || '').trim();
+    site.relayUrl = String(site.relayUrl || '').trim().replace(/\/+$/, '');
     site.botToken = String(site.botToken || '').trim();
     site.botChatId = String(site.botChatId || '').trim();
 
@@ -273,8 +275,7 @@
       ...state.data.site,
       telegram: String(state.data.site.telegram || '').replace(/^@/, '').trim(),
       botLink: String(state.data.site.botLink || '').trim(),
-      botToken: String(state.data.site.botToken || '').trim(),
-      botChatId: String(state.data.site.botChatId || '').trim(),
+      relayUrl: String(state.data.site.relayUrl || '').trim().replace(/\/+$/, ''),
       rules: (state.data.site.rules || []).map((rule) => String(rule).trim()).filter(Boolean)
     };
 
@@ -381,7 +382,7 @@
   function refreshBrand() {
     const site = state.data.site;
     document.querySelectorAll('[data-site-name]').forEach((element) => {
-      element.textContent = site.siteName || 'Школьная лига';
+      element.textContent = site.siteName || 'Лига школы №149';
     });
     const initials = String(site.siteName || '')
       .trim()
@@ -390,17 +391,17 @@
       .map((word) => word.charAt(0).toUpperCase())
       .join('');
     document.querySelectorAll('.brand__mark').forEach((element) => {
-      element.textContent = initials || 'ШЛ';
+      element.textContent = initials || 'ЛШ';
     });
-    document.title = `Редактор данных — ${site.siteName || 'Школьная лига'}`;
+    document.title = `Редактор данных — ${site.siteName || 'Лига школы №149'}`;
   }
 
   function updateBotStatus() {
     if (!ui.botStatus) return;
     const site = state.data?.site || {};
-    if (site.botToken && site.botChatId) {
-      ui.botStatus.textContent = 'Подключён';
-      ui.botStatus.classList.add('ok');
+    if (site.relayUrl) {
+      ui.botStatus.textContent = 'Указан адрес посредника';
+      ui.botStatus.classList.remove('ok');
     } else if (site.botLink) {
       ui.botStatus.textContent = 'Указана ссылка';
       ui.botStatus.classList.remove('ok');
@@ -441,8 +442,8 @@
         </div>
         <div class="editor-team__grid">
           <div class="field">
-            <label>Школа и класс</label>
-            <input class="input" data-team-field="school" value="${esc(team.school)}" placeholder="Школа №15, 10А" maxlength="100">
+            <label>Класс команды</label>
+            <input class="input" data-team-field="school" value="${esc(team.school)}" placeholder="Например, 10А" maxlength="100">
           </div>
           <div class="field">
             <label>Игроки через запятую</label>
@@ -789,67 +790,68 @@
     markDirty();
   }
 
-  async function telegramApi(token, method, params) {
-    const url = `https://api.telegram.org/bot${token}/${method}`;
-    const options = params
-      ? { method: 'POST', body: new URLSearchParams(params) }
-      : {};
-    const response = await fetch(url, options);
-    const result = await response.json().catch(() => null);
-    if (!result?.ok) {
-      throw new Error(result?.description || `Telegram ответил кодом ${response.status}`);
+  async function requestRelay(url, options) {
+    let response;
+    try {
+      response = await fetch(url, options);
+    } catch {
+      throw new Error('не удалось связаться с сервером отправки. Проверьте адрес и интернет.');
     }
-    return result.result;
+    const result = await response.json().catch(() => null);
+    if (!result) {
+      throw new Error(`Сервер отправки ответил кодом ${response.status} без JSON.`);
+    }
+    return result;
   }
 
   async function testBot() {
     const site = state.data.site;
-    const token = String(site.botToken || '').trim();
-    if (!token) {
-      App.toast('Введите токен бота', 'error');
+    const relay = String(site.relayUrl || '').trim().replace(/\/+$/, '');
+    if (!relay) {
+      App.toast('Сначала укажите адрес посредника для отправки заявок', 'error');
       return;
     }
 
     if (ui.botStatus) ui.botStatus.textContent = 'Проверяем…';
     try {
-      const me = await telegramApi(token, 'getMe');
-      if (!site.botLink && me.username) {
-        site.botLink = `https://t.me/${me.username}`;
+      const health = await requestRelay(`${relay}/health`, { method: 'GET' });
+      if (!health.ok) {
+        throw new Error(health.error || 'Сервер отправки не ответил на проверку.');
+      }
+
+      if (!site.botLink && health.username) {
+        site.botLink = `https://t.me/${health.username}`;
         const linkInput = document.querySelector('[data-site-field="botLink"]');
         if (linkInput) linkInput.value = site.botLink;
       }
 
-      let chatId = String(site.botChatId || '').trim();
-      if (!chatId) {
-        const updates = await telegramApi(token, 'getUpdates');
-        const last = [...(updates || [])].reverse().find((update) => (
-          update.message?.chat?.id || update.channel_post?.chat?.id
-        ));
-        chatId = String(last?.message?.chat?.id || last?.channel_post?.chat?.id || '');
-        if (chatId) {
-          site.botChatId = chatId;
-          const chatInput = document.querySelector('[data-site-field="botChatId"]');
-          if (chatInput) chatInput.value = chatId;
-        }
-      }
-
-      if (!chatId) {
-        throw new Error('Напишите боту /start и повторите проверку');
-      }
-
-      await telegramApi(token, 'sendMessage', {
-        chat_id: chatId,
-        text: `Проверка связи с сайтом «${site.siteName || 'Школьная лига'}»`,
-        disable_web_page_preview: 'true'
+      const send = await requestRelay(`${relay}/send`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          text: `Проверка связи с сайтом «${site.siteName || 'Лига школы №149'}»`
+        })
       });
+      if (!send.ok) {
+        throw new Error(send.error || 'Сервер отправки не смог отправить сообщение в Telegram.');
+      }
 
       updateBotStatus();
       markDirty();
-      if (ui.botStatus) ui.botStatus.textContent = 'Подключён';
-      App.toast(me.username ? `Бот @${me.username} подключён` : 'Бот подключён', 'ok');
+      if (ui.botStatus) {
+        ui.botStatus.textContent = 'Подключён';
+        ui.botStatus.classList.add('ok');
+      }
+      App.toast(
+        health.username ? `Бот @${health.username} подключён` : 'Отправка заявок подключена',
+        'ok'
+      );
     } catch (error) {
       updateBotStatus();
-      if (ui.botStatus) ui.botStatus.textContent = 'Ошибка';
+      if (ui.botStatus) {
+        ui.botStatus.textContent = 'Ошибка';
+        ui.botStatus.classList.remove('ok');
+      }
       App.toast(`Проверка не удалась: ${error.message}`, 'error');
     }
   }

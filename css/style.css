@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Школьная лига — турниры по CS 2 и Dota 2
+   Лига школы №149 — турниры по CS 2 и Dota 2
    Тёмная игровая тема: чёрные панели, жёлтый акцент, резкие углы.
    ========================================================================== */
 
@@ -1524,15 +1524,61 @@ button.match__slot {
   text-transform: uppercase;
 }
 
-.player-grid {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 10px;
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
-.player-grid--subs {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  max-width: 66%;
+.player-list {
+  display: grid;
+  gap: 8px;
+}
+
+.player-list__head,
+.player-row {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) 88px;
+  gap: 10px;
+  align-items: center;
+}
+
+.player-list__head {
+  padding: 0 12px;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.player-row {
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  background: var(--bg-2);
+}
+
+.player-row .field {
+  margin-bottom: 0;
+  gap: 0;
+}
+
+.player-row .input {
+  min-height: 38px;
+}
+
+.player-row__num {
+  color: var(--muted-2);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 700;
 }
 
 .form-row {
@@ -1626,6 +1672,26 @@ button.match__slot {
   margin: 2px 0 0;
   accent-color: var(--accent);
   flex-shrink: 0;
+}
+
+.form-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 4px 0 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--ok);
+  background: var(--ok-soft);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.form-notice svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--ok);
 }
 
 .form-error {
@@ -2693,14 +2759,6 @@ button.match__slot {
     grid-template-columns: 1fr;
   }
 
-  .player-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .player-grid--subs {
-    max-width: 100%;
-  }
-
   .bracket-panel__head {
     flex-direction: column;
     align-items: flex-start;
@@ -2821,14 +2879,18 @@ button.match__slot {
     font-size: 24px;
   }
 
-  .form-row,
-  .player-grid,
-  .player-grid--subs {
+  .form-row {
     grid-template-columns: 1fr;
   }
 
-  .player-grid {
-    gap: 12px;
+  .player-list__head,
+  .player-row {
+    grid-template-columns: 26px minmax(0, 1fr) 64px;
+    gap: 8px;
+  }
+
+  .player-row {
+    padding: 8px;
   }
 
   .success-meta {

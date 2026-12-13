@@ -39,7 +39,7 @@
       if (!site) return;
 
       document.querySelectorAll('[data-site-name]').forEach((element) => {
-        element.textContent = site.siteName || 'Школьная лига';
+        element.textContent = site.siteName || 'Лига школы №149';
       });
 
       if (site.siteName) {
@@ -54,7 +54,7 @@
             element.textContent = initials;
           });
         }
-        document.title = document.title.replace(/Школьная лига/g, () => site.siteName);
+        document.title = document.title.replace(/Лига школы №149/g, () => site.siteName);
       }
 
       document.querySelectorAll('[data-site-tagline]').forEach((element) => {
@@ -103,7 +103,10 @@
     },
 
     botReady(site) {
-      return Boolean(String(site?.botToken || '').trim() && String(site?.botChatId || '').trim());
+      return Boolean(
+        String(site?.relayUrl || '').trim()
+        || (String(site?.botToken || '').trim() && String(site?.botChatId || '').trim())
+      );
     },
 
     statusLabel(status) {
@@ -273,7 +276,7 @@
             <span class="team-avatar">${this.esc(this.teamInitials(team.name))}</span>
             <div>
               <h3 title="${this.esc(team.name)}">${this.esc(team.name)}</h3>
-              <div class="team-card__sub">${this.esc(team.school || 'Школа не указана')}</div>
+              <div class="team-card__sub">${this.esc(team.school || 'Школа №149')}</div>
             </div>
           </div>
           <div class="roster">
