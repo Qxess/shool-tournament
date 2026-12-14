@@ -75,6 +75,7 @@
       <a class="hero-tournament" href="./register.html?tournament=${encodeURIComponent(tournament.id)}">
         <span class="hero-tournament__game">${App.esc(App.gameName(tournament.game))}</span>
         <span class="hero-tournament__name">${App.esc(tournament.name)}</span>
+        ${tournament.startsAt ? `<span class="hero-tournament__meta">${App.esc(App.fmtDate(tournament.startsAt, true))}</span>` : ''}
         <span class="hero-tournament__meta">
           ${tournament.teamsCount} ${App.esc(App.pluralTeams(tournament.teamsCount))} · заявки открыты
         </span>
@@ -115,6 +116,7 @@
             <span><b>${tournament.teamsCount}</b> ${App.esc(App.pluralTeams(tournament.teamsCount))}</span>
             <span><b>${tournament.matchesPlayed}</b> ${App.esc(App.matchesPhrase(tournament.matchesPlayed))}</span>
             <span>${tournament.size ? `сетка на <b>${tournament.size}</b>` : 'сетка не собрана'}</span>
+            ${tournament.startsAt ? `<span>${App.esc(App.fmtDate(tournament.startsAt, true))}</span>` : ''}
           </div>
 
           <div class="tournament-card__teams">

@@ -465,3 +465,172 @@
     width: 100%;
   }
 }
+
+/* Заявки с сайта */
+.editor-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1;
+  vertical-align: middle;
+}
+
+.editor-badge[hidden] {
+  display: none;
+}
+
+.app-group {
+  margin-bottom: 28px;
+}
+
+.app-group > h2 {
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: 0.82rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.app-card {
+  margin-bottom: 12px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.app-card--pending {
+  border-color: rgba(255, 207, 0, 0.35);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.app-card.is-busy {
+  opacity: 0.6;
+}
+
+.app-card__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.app-card__head h3 {
+  margin: 0 0 5px;
+  font-size: 1.12rem;
+}
+
+.app-card__meta {
+  color: var(--muted);
+  font-size: 0.78rem;
+  line-height: 1.45;
+}
+
+.app-status {
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.app-status--pending {
+  border-color: rgba(255, 207, 0, 0.45);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.app-status--accepted {
+  border-color: rgba(61, 220, 132, 0.4);
+  background: rgba(61, 220, 132, 0.1);
+  color: var(--ok);
+}
+
+.app-status--rejected {
+  border-color: rgba(255, 93, 93, 0.35);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.app-card__captain {
+  margin-top: 12px;
+  color: var(--ink-soft);
+  font-size: 0.88rem;
+}
+
+.app-card__roster {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 16px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.app-roster__title {
+  margin-bottom: 7px;
+  color: var(--muted);
+  font-family: var(--mono, 'Cascadia Mono', Consolas, monospace);
+  font-size: 0.7rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.app-roster {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.app-player {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 5px 9px;
+  border-radius: 6px;
+  background: var(--bg-2);
+  font-size: 0.84rem;
+}
+
+.app-player__grade {
+  color: var(--accent);
+  font-family: var(--mono, 'Cascadia Mono', Consolas, monospace);
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+
+.app-player--empty {
+  color: var(--muted-2);
+}
+
+.app-card__actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+@media (max-width: 760px) {
+  .app-card {
+    padding: 14px;
+  }
+
+  .app-card__head {
+    flex-direction: column;
+  }
+}
