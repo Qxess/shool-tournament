@@ -66,6 +66,10 @@
       <div class="editor-tabs" id="editorTabs" role="tablist">
         <button type="button" data-view="site" class="is-active">Сайт и тексты</button>
         <button type="button" data-view="tournaments">Турниры и сетки</button>
+        <button type="button" data-view="applications">
+          Заявки
+          <span class="editor-badge" id="applicationsBadge" hidden>0</span>
+        </button>
       </div>
 
       <section id="viewSite">
@@ -163,6 +167,21 @@
           <button class="btn btn--primary" type="button" data-action="add-tournament">Новый турнир</button>
         </div>
         <div id="tournamentList"></div>
+      </section>
+
+      <section id="viewApplications" hidden>
+        <div class="editor-toolbar">
+          <div>
+            <h2>Заявки с сайта</h2>
+            <p class="small muted">Новые заявки появляются здесь автоматически. «Принять» сразу добавляет команду в выбранный турнир на сайте.</p>
+          </div>
+          <div class="editor-actions" style="margin:0;">
+            <button class="btn btn--ghost" type="button" data-action="refresh-applications">Обновить</button>
+          </div>
+        </div>
+        <div id="applicationsList">
+          <div class="editor-empty">Подключение к заявкам…</div>
+        </div>
       </section>
     </div>
   </main>

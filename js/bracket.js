@@ -61,7 +61,8 @@
     elements.meta.innerHTML = `
       <span class="status-badge status-badge--${App.esc(tournament.status)}">${App.esc(App.statusLabel(tournament.status))}</span>
       <span class="chip chip--${tournament.game === 'dota' ? 'dota' : 'cs'}">${App.esc(App.gameName(tournament.game))}</span>
-      <span>${tournament.teamsCount} ${App.esc(App.pluralTeams(tournament.teamsCount))} · ${roundsText}</span>`;
+      <span>${tournament.teamsCount} ${App.esc(App.pluralTeams(tournament.teamsCount))} · ${roundsText}</span>
+      ${tournament.startsAt ? `<span>${App.esc(App.fmtDate(tournament.startsAt, true))}</span>` : ''}`;
   }
 
   function renderPage(tournament) {

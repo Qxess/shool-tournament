@@ -89,7 +89,7 @@ const TG_CHAT_ID = '';
 
     if (ui.submitHint) {
       ui.submitHint.textContent = state.bot.ready
-        ? 'Заявка сразу уйдёт организатору в Telegram.'
+        ? 'Заявка сразу появится в админке организатора и уйдёт в Telegram.'
         : 'Отправка ещё не настроена: укажите адрес посредника в редакторе или js/register.js.';
     }
   }
@@ -114,7 +114,10 @@ const TG_CHAT_ID = '';
       return;
     }
     if (isOpen) {
-      ui.tournamentHint.textContent = `Регистрация открыта. Уже заявлено команд: ${tournament.teamsCount}.`;
+      const dateText = tournament.startsAt
+        ? ` Проведение: ${App.fmtDate(tournament.startsAt, true)}.`
+        : '';
+      ui.tournamentHint.textContent = `Регистрация открыта.${dateText} Уже заявлено команд: ${tournament.teamsCount}.`;
     } else {
       ui.tournamentHint.textContent = 'Регистрация в этот турнир закрыта — выбрать можно только открытый турнир.';
     }
@@ -216,7 +219,7 @@ const TG_CHAT_ID = '';
     return lines.join('\n');
   }
 
-  async function sendToBot(text) {
+  async function sendToBot(text, application) {
     const { relay, token, chatId } = state.bot;
 
     if (relay) {
@@ -224,7 +227,7 @@ const TG_CHAT_ID = '';
         const response = await fetch(`${relay}/send`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text })
+          body: JSON.stringify({ text, application })
         });
         const result = await response.json().catch(() => null);
         if (result?.ok) return { ok: true };
@@ -343,13 +346,30 @@ const TG_CHAT_ID = '';
       subs: subs.filter((player) => player.nick)
     };
     const text = buildText(tournament, teamName, captain, roster);
+    const application = {
+      tournamentId: tournament.id,
+      tournamentName: tournament.name,
+      game: tournament.game,
+      startsAt: tournament.startsAt || '',
+      teamName,
+      captain,
+      main: roster.main.map((player) => ({ name: player.nick, grade: player.grade })),
+      subs: roster.subs.map((player) => ({ name: player.nick, grade: player.grade }))
+    };
 
     setBusy(true);
     try {
-      const result = await sendToBot(text);
+      const result = await sendToBot(text, application);
       if (result.ok) {
-        showNotice('Заявка успешно отправлена организаторам!');
-        App.toast('Заявка успешно отправлена организаторам!', 'ok');
+        showNotice(
+          result.warning
+            ? `Заявка сохранена в админке. ${result.warning}`
+            : 'Заявка успешно отправлена организаторам!'
+        );
+        App.toast(
+          result.warning ? 'Заявка сохранена в админке' : 'Заявка успешно отправлена организаторам!',
+          'ok'
+        );
         resetForm(tournament.id);
         return;
       }

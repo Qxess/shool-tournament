@@ -40,7 +40,11 @@
     view: 'site',
     openIds: new Set(),
     initialized: false,
-    dirty: false
+    dirty: false,
+    applications: [],
+    pendingCount: 0,
+    applicationsLoaded: false,
+    applicationsLoading: false
   };
 
   const ui = {
@@ -51,6 +55,9 @@
     importInput: document.getElementById('importInput'),
     viewSite: document.getElementById('viewSite'),
     viewTournaments: document.getElementById('viewTournaments'),
+    viewApplications: document.getElementById('viewApplications'),
+    applicationsList: document.getElementById('applicationsList'),
+    applicationsBadge: document.getElementById('applicationsBadge'),
     tabs: document.getElementById('editorTabs'),
     loginGate: document.getElementById('loginGate'),
     loginForm: document.getElementById('loginForm'),
@@ -60,6 +67,7 @@
   };
 
   let draftTimer = null;
+  let applicationsTimer = null;
 
   /* ------------------------------------------------------------------ */
   /* Вспомогательные функции                                             */
@@ -74,6 +82,15 @@
       return `${prefix}_${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`;
     }
     return `${prefix}_${Math.random().toString(16).slice(2, 14)}`;
+  }
+
+  function normalizeStart(value) {
+    const text = String(value || '').trim();
+    return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(text) ? text.slice(0, 16) : '';
+  }
+
+  function startLabel(value) {
+    return value ? App.fmtDate(value, true) : '';
   }
 
   function passwordHash(value) {
@@ -212,6 +229,7 @@
       status: ['open', 'live', 'finished'].includes(raw?.status) ? raw.status : 'open',
       size: raw?.size || null,
       description: String(raw?.description || ''),
+      startsAt: normalizeStart(raw?.startsAt),
       createdAt: raw?.createdAt || new Date().toISOString(),
       teams: (Array.isArray(raw?.teams) ? raw.teams : []).map(normalizeTeam),
       matches: (Array.isArray(raw?.matches) ? raw.matches : []).map(normalizeMatch)
@@ -315,6 +333,7 @@
         status: tournament.status,
         size: tournament.size || null,
         description: String(tournament.description || '').trim(),
+        startsAt: normalizeStart(tournament.startsAt),
         createdAt: tournament.createdAt,
         teams,
         matches,
@@ -516,11 +535,16 @@
       </div>`).join('')}</div>`;
   }
 
+  function tournamentMetaText(tournament) {
+    const dateText = tournament.startsAt ? ` · ${startLabel(tournament.startsAt)}` : '';
+    return tournament.matches.length
+      ? `${tournament.teams.length} ${App.pluralTeams(tournament.teams.length)} · сетка на ${tournament.size || '—'}${dateText}`
+      : `${tournament.teams.length} ${App.pluralTeams(tournament.teams.length)} · сетка не собрана${dateText}`;
+  }
+
   function tournamentMarkup(tournament) {
     const isOpen = state.openIds.has(tournament.id);
-    const summaryMeta = tournament.matches.length
-      ? `${tournament.teams.length} ${App.pluralTeams(tournament.teams.length)} · сетка на ${tournament.size || '—'}`
-      : `${tournament.teams.length} ${App.pluralTeams(tournament.teams.length)} · сетка не собрана`;
+    const summaryMeta = tournamentMetaText(tournament);
 
     return `
       <details class="editor-tournament" data-id="${esc(tournament.id)}" ${isOpen ? 'open' : ''}>
@@ -551,6 +575,10 @@
               <select class="select" data-t-field="status">
                 ${selectOptions(['open', 'live', 'finished'], tournament.status, { open: 'Регистрация', live: 'Идёт турнир', finished: 'Завершён' })}
               </select>
+            </div>
+            <div class="field">
+              <label>Дата и время проведения</label>
+              <input class="input" type="datetime-local" data-t-field="startsAt" value="${esc(tournament.startsAt || '')}">
             </div>
             <div class="field editor-span">
               <label>Описание на карточке</label>
@@ -616,16 +644,335 @@
     }
 
     const meta = summary.querySelector('.editor-summary-meta span');
-    if (meta) {
-      meta.textContent = tournament.matches.length
-        ? `${tournament.teams.length} ${App.pluralTeams(tournament.teams.length)} · сетка на ${tournament.size || '—'}`
-        : `${tournament.teams.length} ${App.pluralTeams(tournament.teams.length)} · сетка не собрана`;
-    }
+    if (meta) meta.textContent = tournamentMetaText(tournament);
   }
 
   function rerenderBracket(details, tournament) {
     const slot = details.querySelector('.editor-bracket-slot');
     if (slot) slot.innerHTML = bracketMarkup(tournament);
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Заявки                                                              */
+  /* ------------------------------------------------------------------ */
+
+  const APPLICATION_STATUS = {
+    pending: 'Ожидает',
+    accepted: 'Принята',
+    rejected: 'Отклонена'
+  };
+
+  function applicationsRelay() {
+    return String(state.data?.site?.relayUrl || '').trim().replace(/\/+$/, '');
+  }
+
+  function updateApplicationsBadge() {
+    if (!ui.applicationsBadge) return;
+    const count = Number(state.pendingCount) || 0;
+    ui.applicationsBadge.textContent = String(count);
+    ui.applicationsBadge.hidden = count < 1;
+  }
+
+  function applicationPlayersMarkup(players) {
+    if (!players.length) return '<li class="app-player app-player--empty">—</li>';
+    return players.map((player) => `
+      <li class="app-player">
+        <span>${esc(player.name)}</span>
+        <span class="app-player__grade">${esc(player.grade)}</span>
+      </li>`).join('');
+  }
+
+  function applicationCardMarkup(application) {
+    const isPending = application.status === 'pending';
+    const decided = application.decidedAt
+      ? ` · решение ${App.fmtDate(application.decidedAt, true)}`
+      : '';
+    const startText = application.startsAt
+      ? ` · проведение ${App.fmtDate(application.startsAt, true)}`
+      : '';
+    return `
+      <article class="app-card ${isPending ? 'app-card--pending' : ''}" data-app="${esc(application.id)}">
+        <div class="app-card__head">
+          <div>
+            <h3>${esc(application.teamName)}</h3>
+            <div class="app-card__meta">
+              ${esc(App.gameName(application.game))} · ${esc(application.tournamentName)} ·
+              ${App.fmtDate(application.createdAt, true)}${startText}${decided}
+            </div>
+          </div>
+          <span class="app-status app-status--${esc(application.status)}">${esc(APPLICATION_STATUS[application.status] || application.status)}</span>
+        </div>
+        <div class="app-card__captain"><b>Капитан:</b> ${esc(application.captain)}</div>
+        <div class="app-card__roster">
+          <div>
+            <div class="app-roster__title">Основной состав</div>
+            <ol class="app-roster">${applicationPlayersMarkup(application.main)}</ol>
+          </div>
+          ${application.subs.length ? `
+            <div>
+              <div class="app-roster__title">Запасные</div>
+              <ol class="app-roster">${applicationPlayersMarkup(application.subs)}</ol>
+            </div>` : ''}
+        </div>
+        ${isPending ? `
+          <div class="app-card__actions">
+            <button class="btn btn--primary btn--sm" type="button" data-action="accept-application" data-app-id="${esc(application.id)}">Принять и создать команду</button>
+            <button class="btn btn--danger btn--sm" type="button" data-action="reject-application" data-app-id="${esc(application.id)}">Отклонить</button>
+          </div>` : `
+          <div class="app-card__actions">
+            <button class="btn btn--ghost btn--sm" type="button" data-action="delete-application" data-app-id="${esc(application.id)}">Удалить из списка</button>
+          </div>`}
+      </article>`;
+  }
+
+  function renderApplications(message = '') {
+    if (!ui.applicationsList) return;
+
+    if (!applicationsRelay()) {
+      ui.applicationsList.innerHTML = '<div class="editor-empty">Сначала укажите адрес посредника в разделе «Сайт и тексты» и сохраните данные.</div>';
+      return;
+    }
+
+    if (!readSaveKey()) {
+      ui.applicationsList.innerHTML = `
+        <div class="editor-empty">
+          <p>Чтобы видеть заявки, введите ключ сохранения — тот же, что используется для кнопки «Сохранить на сайте».</p>
+          <button class="btn btn--primary btn--sm" type="button" data-action="connect-applications">Ввести ключ</button>
+        </div>`;
+      return;
+    }
+
+    if (!state.applicationsLoaded && !state.applications.length) {
+      ui.applicationsList.innerHTML = `<div class="editor-empty">${esc(message || 'Загружаем заявки…')}</div>`;
+      return;
+    }
+
+    if (!state.applications.length) {
+      ui.applicationsList.innerHTML = '<div class="editor-empty">Новых заявок нет. Как только капитан отправит форму, заявка появится здесь.</div>';
+      return;
+    }
+
+    const pending = state.applications.filter((application) => application.status === 'pending');
+    const decided = state.applications.filter((application) => application.status !== 'pending');
+    const parts = [];
+
+    if (pending.length) {
+      parts.push(`<div class="app-group"><h2>Ждут решения · ${pending.length}</h2>${pending.map(applicationCardMarkup).join('')}</div>`);
+    }
+    if (decided.length) {
+      parts.push(`<div class="app-group"><h2>Обработанные</h2>${decided.slice(0, 20).map(applicationCardMarkup).join('')}</div>`);
+    }
+
+    ui.applicationsList.innerHTML = parts.join('');
+  }
+
+  function setApplicationBusy(id, busy) {
+    const card = ui.applicationsList?.querySelector(`[data-app="${id}"]`);
+    if (!card) return;
+    card.classList.toggle('is-busy', busy);
+    card.querySelectorAll('button').forEach((button) => {
+      button.disabled = busy;
+    });
+  }
+
+  async function loadApplications({ silent = false } = {}) {
+    const relay = applicationsRelay();
+    if (!relay) {
+      renderApplications();
+      return;
+    }
+
+    const key = readSaveKey();
+    if (!key) {
+      renderApplications();
+      return;
+    }
+    if (state.applicationsLoading) return;
+
+    state.applicationsLoading = true;
+    try {
+      const response = await fetch(`${relay}/applications`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ key, action: 'list' })
+      });
+      const result = await response.json().catch(() => null);
+
+      if (response.status === 403) {
+        forgetSaveKey();
+        renderApplications();
+        if (!silent) App.toast('Ключ сохранения не подошёл. Введите его заново.', 'error');
+        return;
+      }
+      if (!result?.ok) {
+        throw new Error(result?.error || `Сервер ответил кодом ${response.status}.`);
+      }
+
+      const previous = state.applicationsLoaded ? state.pendingCount : null;
+      state.applications = Array.isArray(result.applications) ? result.applications : [];
+      state.pendingCount = Number(result.pendingCount) || 0;
+      state.applicationsLoaded = true;
+
+      renderApplications();
+      updateApplicationsBadge();
+
+      if (previous !== null && state.pendingCount > previous) {
+        const newest = state.applications.find((application) => application.status === 'pending');
+        App.toast(
+          newest ? `Новая заявка: «${newest.teamName}»` : 'Поступила новая заявка',
+          'ok'
+        );
+      }
+    } catch (error) {
+      if (!silent) App.toast(`Не удалось загрузить заявки: ${error.message}`, 'error');
+      if (!state.applicationsLoaded) {
+        renderApplications(`Не удалось загрузить заявки: ${error.message}`);
+      }
+    } finally {
+      state.applicationsLoading = false;
+    }
+  }
+
+  function mergeAcceptedTeam(result) {
+    const application = result.application;
+    const team = result.team;
+    const tournament = state.data.tournaments.find((item) => item.id === application?.tournamentId);
+
+    if (!tournament || !team) {
+      if (!state.dirty) {
+        App.loadData(true)
+          .then((raw) => {
+            state.data = normalizeData(raw);
+            renderSiteForm();
+            renderTournaments();
+            setStatus('Данные сайта обновлены', 'is-saved');
+          })
+          .catch(() => {});
+      } else {
+        App.toast('Команда создана на сайте. Обновите опубликованные данные, чтобы увидеть её здесь.', 'info');
+      }
+      return;
+    }
+
+    if (!tournament.teams.some((item) => item.id === team.id)) {
+      tournament.teams.push(normalizeTeam(team));
+      state.openIds.add(tournament.id);
+      renderTournaments();
+    }
+    if (!state.dirty) setStatus('Заявка принята: команда добавлена на сайте', 'is-saved');
+  }
+
+  async function decideApplication(id, action) {
+    const application = state.applications.find((item) => item.id === id);
+    if (!application || application.status !== 'pending') return;
+
+    if (action === 'accept') {
+      const tournament = state.data.tournaments.find((item) => item.id === application.tournamentId);
+      const target = tournament?.name || application.tournamentName;
+      if (!window.confirm(`Принять заявку «${application.teamName}» и создать команду в турнире «${target}»?`)) {
+        return;
+      }
+    } else if (!window.confirm(`Отклонить заявку «${application.teamName}»?`)) {
+      return;
+    }
+
+    const relay = applicationsRelay();
+    if (!relay) {
+      App.toast('Сначала укажите адрес посредника', 'error');
+      return;
+    }
+    const key = ensureSaveKey();
+    if (!key) return;
+
+    setApplicationBusy(id, true);
+    try {
+      const response = await fetch(`${relay}/applications`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ key, action, id })
+      });
+      const result = await response.json().catch(() => null);
+
+      if (response.status === 403) {
+        forgetSaveKey();
+        renderApplications();
+        throw new Error('Ключ сохранения не подошёл. Введите его заново.');
+      }
+      if (!result?.ok) {
+        throw new Error(result?.error || `Сервер ответил кодом ${response.status}.`);
+      }
+
+      state.applications = Array.isArray(result.applications) ? result.applications : state.applications;
+      state.pendingCount = Number(result.pendingCount) || 0;
+      state.applicationsLoaded = true;
+      renderApplications();
+      updateApplicationsBadge();
+
+      if (action === 'accept') {
+        mergeAcceptedTeam(result);
+        App.toast(`Заявка принята: «${application.teamName}» в турнире`, 'ok');
+      } else {
+        App.toast(`Заявка «${application.teamName}» отклонена`, 'ok');
+      }
+    } catch (error) {
+      App.toast(`Не удалось обработать заявку: ${error.message}`, 'error');
+      setApplicationBusy(id, false);
+      loadApplications({ silent: true });
+    }
+  }
+
+  async function removeApplication(id) {
+    const application = state.applications.find((item) => item.id === id);
+    if (!application) return;
+    if (!window.confirm(`Удалить заявку «${application.teamName}» из списка? Команда в турнире останется.`)) return;
+
+    const relay = applicationsRelay();
+    if (!relay) {
+      App.toast('Сначала укажите адрес посредника', 'error');
+      return;
+    }
+    const key = ensureSaveKey();
+    if (!key) return;
+
+    setApplicationBusy(id, true);
+    try {
+      const response = await fetch(`${relay}/applications`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ key, action: 'delete', id })
+      });
+      const result = await response.json().catch(() => null);
+      if (!result?.ok) {
+        throw new Error(result?.error || `Сервер ответил кодом ${response.status}.`);
+      }
+
+      state.applications = Array.isArray(result.applications) ? result.applications : [];
+      state.pendingCount = Number(result.pendingCount) || 0;
+      renderApplications();
+      updateApplicationsBadge();
+      App.toast('Заявка удалена из списка', 'ok');
+    } catch (error) {
+      App.toast(`Не удалось удалить заявку: ${error.message}`, 'error');
+      setApplicationBusy(id, false);
+    }
+  }
+
+  function startApplicationsPolling() {
+    if (applicationsTimer) return;
+    applicationsTimer = window.setInterval(() => {
+      if (document.visibilityState === 'visible' && readSaveKey()) {
+        loadApplications({ silent: true });
+      }
+    }, 25000);
+
+    window.addEventListener('focus', () => {
+      if (readSaveKey() && state.initialized) loadApplications({ silent: true });
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && readSaveKey() && state.initialized) {
+        loadApplications({ silent: true });
+      }
+    });
   }
 
   /* ------------------------------------------------------------------ */
@@ -906,7 +1253,7 @@
 
     if (event.target.dataset.tField) {
       const field = event.target.dataset.tField;
-      tournament[field] = event.target.value;
+      tournament[field] = field === 'startsAt' ? normalizeStart(event.target.value) : event.target.value;
       syncSummary(details, tournament);
       markDirty();
     }
@@ -920,7 +1267,7 @@
 
     if (event.target.dataset.tField) {
       const field = event.target.dataset.tField;
-      tournament[field] = event.target.value;
+      tournament[field] = field === 'startsAt' ? normalizeStart(event.target.value) : event.target.value;
       syncSummary(details, tournament);
       markDirty();
       return;
@@ -1006,6 +1353,18 @@
     }
   }
 
+  function ensureSaveKey() {
+    let key = readSaveKey();
+    if (key) return key;
+
+    const entered = window.prompt('Введите ключ сохранения. Его выдаёт организатор сайта.');
+    if (!entered) return '';
+    key = entered.trim();
+    if (!key) return '';
+    rememberSaveKey(key);
+    return key;
+  }
+
   async function saveOnline() {
     const site = state.data.site;
     const relay = String(site.relayUrl || '').trim().replace(/\/+$/, '');
@@ -1014,14 +1373,8 @@
       return;
     }
 
-    let key = readSaveKey();
-    if (!key) {
-      const entered = window.prompt('Введите ключ сохранения. Его выдаёт организатор сайта.');
-      if (!entered) return;
-      key = entered.trim();
-      if (!key) return;
-      rememberSaveKey(key);
-    }
+    const key = ensureSaveKey();
+    if (!key) return;
 
     if (!window.confirm('Опубликовать изменения на сайте? Их сразу увидят все посетители.')) {
       return;
@@ -1103,7 +1456,8 @@
   }
 
   document.addEventListener('click', (event) => {
-    const action = event.target.closest('[data-action]')?.dataset.action;
+    const button = event.target.closest('[data-action]');
+    const action = button?.dataset.action;
     if (!action) return;
 
     switch (action) {
@@ -1127,6 +1481,21 @@
         break;
       case 'test-bot':
         testBot();
+        break;
+      case 'refresh-applications':
+        loadApplications({ silent: false });
+        break;
+      case 'connect-applications':
+        if (ensureSaveKey()) loadApplications({ silent: false });
+        break;
+      case 'accept-application':
+        decideApplication(button.dataset.appId, 'accept');
+        break;
+      case 'reject-application':
+        decideApplication(button.dataset.appId, 'reject');
+        break;
+      case 'delete-application':
+        removeApplication(button.dataset.appId);
         break;
       case 'logout':
         try {
@@ -1154,6 +1523,8 @@
     ui.tabs.querySelectorAll('button').forEach((item) => item.classList.toggle('is-active', item === button));
     ui.viewSite.hidden = state.view !== 'site';
     ui.viewTournaments.hidden = state.view !== 'tournaments';
+    ui.viewApplications.hidden = state.view !== 'applications';
+    if (state.view === 'applications') loadApplications({ silent: false });
   });
 
   async function resetToPublished() {
@@ -1216,6 +1587,10 @@
         setStatus('Опубликованные данные загружены');
       }
       state.initialized = true;
+      updateApplicationsBadge();
+      renderApplications();
+      if (readSaveKey()) loadApplications({ silent: true });
+      startApplicationsPolling();
     } catch (error) {
       ui.list.innerHTML = `<div class="editor-empty">Не удалось загрузить data/site.json: ${esc(error.message)}</div>`;
       setStatus('Ошибка загрузки', 'is-dirty');
