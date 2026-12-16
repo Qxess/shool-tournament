@@ -521,12 +521,12 @@
     for (let round = 0; round <= maxRound; round += 1) {
       const list = tournament.matches
         .filter((match) => match.round === round)
+        .filter((match) => App.bracketMatchVisible(match))
         .slice()
         .sort((a, b) => a.index - b.index);
-      columns.push({ list, title: App.roundTitle(list.length) });
+      columns.push({ list, title: App.roundTitleFor(round, maxRound) });
     }
-
-    return `<div class="editor-bracket">${columns.map((column) => `
+    return `<div class="editor-bracket">${columns.filter((column) => column.list.length).map((column) => `
       <div class="editor-round">
         <div class="editor-round__title">${esc(column.title)}</div>
         <div class="editor-round__matches">

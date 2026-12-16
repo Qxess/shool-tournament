@@ -11,6 +11,7 @@
     subtitle: document.getElementById('pageSubtitle'),
     champion: document.getElementById('champion'),
     meta: document.getElementById('bracketMeta'),
+    hint: document.getElementById('bracketHint'),
     bracket: document.getElementById('bracket'),
     teams: document.getElementById('teams'),
     teamsCount: document.getElementById('teamsCount'),
@@ -65,6 +66,12 @@
       ${tournament.startsAt ? `<span>${App.esc(App.fmtDate(tournament.startsAt, true))}</span>` : ''}`;
   }
 
+  function renderHint(tournament) {
+    if (!elements.hint) return;
+    const hasMatches = Boolean(tournament.matches && tournament.matches.length);
+    elements.hint.hidden = !hasMatches;
+  }
+
   function renderPage(tournament) {
     document.title = `${tournament.name} — сетка | ${siteName()}`;
     elements.title.textContent = tournament.name;
@@ -73,6 +80,7 @@
     renderTabs();
     renderChampion(tournament);
     renderMeta(tournament);
+    renderHint(tournament);
 
     const previousScroll = elements.bracket.scrollLeft;
     App.renderBracket(elements.bracket, tournament);
@@ -90,6 +98,7 @@
     elements.subtitle.textContent = 'Организатор ещё не создал ни одного турнира.';
     elements.tabs.innerHTML = '';
     elements.champion.hidden = true;
+    if (elements.hint) elements.hint.hidden = true;
     elements.meta.innerHTML = '';
     elements.bracket.innerHTML = `
       <div class="bracket-empty">
@@ -102,6 +111,7 @@
 
   function renderError(message) {
     elements.meta.innerHTML = '';
+    if (elements.hint) elements.hint.hidden = true;
     elements.bracket.innerHTML = `
       <div class="bracket-empty">
         <div class="bracket-empty__icon">${App.icon('shield', 28)}</div>

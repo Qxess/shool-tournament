@@ -215,6 +215,16 @@
       return map[matchesInRound] || `Раунд на ${matchesInRound * 2}`;
     },
 
+    // Названия колонок как на макете: последняя — финал, дальше назад по
+    // сетке полуфинал, четверть-финал, а самые первые раунды — «Раунд N».
+    roundTitleFor(round, maxRound) {
+      const fromFinal = maxRound - round;
+      if (fromFinal === 0) return 'Финал';
+      if (fromFinal === 1) return 'Полуфинал';
+      if (fromFinal === 2) return 'Четверть-финал';
+      return `Раунд ${round + 1}`;
+    },
+
     matchState(match) {
       if (match.winnerId) {
         if (match.score1 === null && match.score2 === null) {
@@ -226,6 +236,15 @@
         return { className: 'ready', label: 'Готов к матчу' };
       }
       return { className: '', label: 'Ожидание' };
+    },
+
+    // Матч первого раунда без соперника — это bye. Его не рисуем:
+    // команда уже стоит в следующем раунде и ждёт победителя
+    // предыдущей пары. Так сетка выглядит как на обычных турнирах.
+    bracketMatchVisible(match) {
+      if (!match) return false;
+      if (match.round === 0) return Boolean(match.team1Id && match.team2Id);
+      return true;
     },
 
     renderBracket(container, tournament) {
@@ -244,13 +263,99 @@
       const teamsById = new Map((tournament.teams || []).map((team) => [team.id, team]));
       const maxRound = Math.max(...tournament.matches.map((match) => match.round));
 
-      const columns = [];
+      // Высота одной пары строк и вертикальный шаг сетки. Эти же значения
+      // заданы в css/style.css (.match, .match__slot), поэтому сетка
+      // выстраивается ровно и линии сходятся в центры матчей.
+      const matchHeight = 65;
+      const matchGap = 16;
+      const unit = matchHeight + matchGap;
+
+      const keyOf = (round, index) => `${round}:${index}`;
+      const visibleKeys = new Set();
+      const visibleByRound = new Map();
+
       for (let round = 0; round <= maxRound; round += 1) {
         const list = tournament.matches
           .filter((match) => match.round === round)
           .slice()
-          .sort((a, b) => a.index - b.index);
-        columns.push({ round, list, title: this.roundTitle(list.length) });
+          .sort((a, b) => a.index - b.index)
+          .filter((match) => this.bracketMatchVisible(match));
+        visibleByRound.set(round, list);
+        list.forEach((match) => visibleKeys.add(keyOf(round, match.index)));
+      }
+
+      // Сколько вертикальных «клеток» занимает матч вместе с его
+      // предыдущими раундами. Скрытые bye-матчи не занимают места.
+      const weightCache = new Map();
+      const weightOf = (round, index) => {
+        const key = keyOf(round, index);
+        if (!visibleKeys.has(key)) return 0;
+        if (weightCache.has(key)) return weightCache.get(key);
+        if (round === 0) {
+          weightCache.set(key, 1);
+          return 1;
+        }
+        const weight = Math.max(
+          1,
+          weightOf(round - 1, index * 2) + weightOf(round - 1, index * 2 + 1)
+        );
+        weightCache.set(key, weight);
+        return weight;
+      };
+
+      const rootWeight = Math.max(1, weightOf(maxRound, 0));
+      const areaHeight = rootWeight * unit - matchGap;
+      const tops = new Map();
+
+      // Раскладываем сетку сверху вниз: матч стоит по центру между
+      // двумя матчами предыдущего раунда. Если соперник прошёл без
+      // игры (bye), матч встаёт на уровень единственного матча.
+      const layout = (round, index, top) => {
+        const key = keyOf(round, index);
+        if (!visibleKeys.has(key)) return null;
+
+        const children = [];
+        if (round > 0) {
+          for (const childIndex of [index * 2, index * 2 + 1]) {
+            const childKey = keyOf(round - 1, childIndex);
+            if (visibleKeys.has(childKey)) {
+              children.push({ round: round - 1, index: childIndex, key: childKey });
+            }
+          }
+        }
+
+        let center;
+        if (children.length === 0) {
+          center = top + unit / 2;
+        } else {
+          let cursor = top;
+          const centers = children.map((child) => {
+            const childCenter = layout(child.round, child.index, cursor);
+            cursor += weightOf(child.round, child.index) * unit;
+            return childCenter;
+          });
+          center = centers.length === 2
+            ? (centers[0] + centers[1]) / 2
+            : centers[0];
+        }
+
+        tops.set(key, center - matchHeight / 2);
+        return center;
+      };
+
+      layout(maxRound, 0, 0);
+      const finalTop = tops.get(keyOf(maxRound, 0))
+        ?? Math.max(0, (areaHeight - matchHeight) / 2);
+
+      const columns = [];
+      for (let round = 0; round <= maxRound; round += 1) {
+        const list = visibleByRound.get(round) || [];
+        if (!list.length) continue;
+        columns.push({
+          round,
+          list,
+          title: this.roundTitleFor(round, maxRound)
+        });
       }
 
       const slotMarkup = (match, slotNumber, teamId, score) => {
@@ -275,10 +380,13 @@
           </div>`;
       };
 
+      const championName = tournament.champion ? tournament.champion.name : '';
+      const championTop = finalTop + (matchHeight - 34) / 2;
+
       container.innerHTML = columns.map((column) => `
-        <div class="bracket-round">
+        <div class="bracket-round" data-round="${column.round}">
           <div class="bracket-round__title">${this.esc(column.title)}</div>
-          <div class="bracket-round__matches">
+          <div class="bracket-round__matches" style="height:${areaHeight}px">
             ${column.list.map((match) => {
               const state = this.matchState(match);
               const classes = [
@@ -286,23 +394,126 @@
                 state.className === 'done' ? 'match--done' : '',
                 state.className === 'ready' ? 'match--ready' : ''
               ].filter(Boolean).join(' ');
-              const stateClass = state.className === 'done'
-                ? 'match__state match__state--done'
-                : state.className === 'ready'
-                  ? 'match__state match__state--live'
-                  : 'match__state';
               return `
-                <article class="${classes}" data-match="${match.id}">
+                <article class="${classes}"
+                         data-match="${match.id}"
+                         data-round="${column.round}"
+                         data-index="${match.index}"
+                         style="top:${tops.get(keyOf(column.round, match.index)) ?? 0}px"
+                         title="Bo${match.bestOf} · ${this.esc(state.label)}">
                   ${slotMarkup(match, 1, match.team1Id, match.score1)}
                   ${slotMarkup(match, 2, match.team2Id, match.score2)}
-                  <div class="match__meta">
-                    <span>Bo${match.bestOf}</span>
-                    <span class="${stateClass}">${this.esc(state.label)}</span>
-                  </div>
                 </article>`;
             }).join('')}
           </div>
-        </div>`).join('');
+        </div>`).join('') + `
+        <div class="bracket-round bracket-round--champion" data-round="${maxRound + 1}">
+          <div class="bracket-round__title">Чемпион</div>
+          <div class="bracket-round__matches" style="height:${areaHeight}px">
+            <div class="bracket-champion${championName ? '' : ' is-empty'}"
+                 style="top:${championTop}px"
+                 data-champion>
+              ${championName ? this.esc(championName) : 'Ожидает финала'}
+            </div>
+          </div>
+        </div>`;
+
+      this.drawBracketLines(container);
+    },
+
+    drawBracketLines(container) {
+      const oldSvg = container.querySelector('.bracket-lines');
+      if (oldSvg) oldSvg.remove();
+
+      const matches = Array.from(container.querySelectorAll('.match'));
+      if (!matches.length) return;
+
+      const base = container.getBoundingClientRect();
+      const originX = base.left + container.clientLeft;
+      const originY = base.top + container.clientTop;
+      const scrollX = container.scrollLeft;
+      const scrollY = container.scrollTop;
+
+      const rectOf = (element) => {
+        const rect = element.getBoundingClientRect();
+        return {
+          left: rect.left - originX + scrollX,
+          right: rect.right - originX + scrollX,
+          centerY: (rect.top + rect.bottom) / 2 - originY + scrollY
+        };
+      };
+
+      const rounds = new Map();
+      matches.forEach((element) => {
+        const round = Number(element.dataset.round);
+        const index = Number(element.dataset.index);
+        if (!Number.isFinite(round) || !Number.isFinite(index)) return;
+        if (!rounds.has(round)) rounds.set(round, []);
+        rounds.get(round).push({ index, rect: rectOf(element) });
+      });
+      if (!rounds.size) return;
+
+      const maxRound = Math.max(...rounds.keys());
+      const paths = [];
+
+      for (let round = 1; round <= maxRound; round += 1) {
+        const previous = rounds.get(round - 1) || [];
+        const current = rounds.get(round) || [];
+        current.forEach((target) => {
+          const first = previous.find((item) => item.index === target.index * 2);
+          const second = previous.find((item) => item.index === target.index * 2 + 1);
+          if (!first && !second) return;
+
+          // Если соперник прошёл без игры (bye), матч предыдущего
+          // раунда соединяем с этим напрямую.
+          if (!first || !second) {
+            const only = first || second;
+            paths.push(`M${only.rect.right} ${only.rect.centerY}H${target.rect.left}`);
+            return;
+          }
+
+          const middleX = (first.rect.right + target.rect.left) / 2;
+          const middleY = (first.rect.centerY + second.rect.centerY) / 2;
+          paths.push(`M${first.rect.right} ${first.rect.centerY}H${middleX}`);
+          paths.push(`M${second.rect.right} ${second.rect.centerY}H${middleX}`);
+          paths.push(`M${middleX} ${first.rect.centerY}V${second.rect.centerY}`);
+          paths.push(`M${middleX} ${middleY}H${target.rect.left}`);
+        });
+      }
+
+      const finalMatch = (rounds.get(maxRound) || [])[0];
+      const champion = container.querySelector('.bracket-champion');
+      if (finalMatch && champion) {
+        const championRect = rectOf(champion);
+        paths.push(`M${finalMatch.rect.right} ${finalMatch.rect.centerY}H${championRect.left}`);
+      }
+
+      if (!paths.length) return;
+
+      const width = Math.max(container.scrollWidth, 1);
+      const height = Math.max(container.scrollHeight, 1);
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('class', 'bracket-lines');
+      svg.setAttribute('width', String(width));
+      svg.setAttribute('height', String(height));
+      svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+      svg.setAttribute('aria-hidden', 'true');
+      svg.innerHTML = paths.map((d) => `<path d="${d}"/>`).join('');
+      container.insertBefore(svg, container.firstChild);
+
+      if (!this._bracketResizeBound) {
+        this._bracketResizeBound = true;
+        let timer = 0;
+        window.addEventListener('resize', () => {
+          window.clearTimeout(timer);
+          timer = window.setTimeout(() => {
+            const current = document.getElementById('bracket');
+            if (current && current.querySelector('.match')) {
+              window.App.drawBracketLines(current);
+            }
+          }, 150);
+        });
+      }
     },
 
     renderTeamsGrid(container, teams, emptyText = 'Команды появятся после одобрения заявок.') {
