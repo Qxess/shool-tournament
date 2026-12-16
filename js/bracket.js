@@ -56,8 +56,9 @@
   }
 
   function renderMeta(tournament) {
-    const roundsText = tournament.rounds
-      ? `${tournament.rounds} ${App.plural(tournament.rounds, 'раунд', 'раунда', 'раундов')}`
+    const rounds = App.bracketRoundCount(tournament) || tournament.rounds;
+    const roundsText = rounds
+      ? `${rounds} ${App.plural(rounds, 'раунд', 'раунда', 'раундов')}`
       : 'сетка не собрана';
     elements.meta.innerHTML = `
       <span class="status-badge status-badge--${App.esc(tournament.status)}">${App.esc(App.statusLabel(tournament.status))}</span>

@@ -194,6 +194,48 @@
     else if (tournament.status === 'finished') tournament.status = 'live';
   }
 
+  // Раунд, целиком состоящий из bye: в каждом матче одна команда и нет счёта.
+  function byeOnlyRound(matches, round) {
+    const list = matches.filter((match) => match.round === round);
+    if (!list.length) return false;
+    return list.every((match) => {
+      const hasOneTeam = Boolean(match.team1Id) !== Boolean(match.team2Id);
+      const noScore = match.score1 === null && match.score2 === null;
+      return hasOneTeam && noScore;
+    });
+  }
+
+  // Если турнир уменьшился (например, удалили команду), первый раунд может
+  // стать полностью «проходным». Убираем его: участники уже стоят в
+  // следующем раунде, а сетка должна соответствовать числу команд —
+  // 8 команд играют с четверть-финала, а не с 1/8.
+  function collapseByeRounds(tournament) {
+    let changed = false;
+
+    for (let step = 0; step < 32; step += 1) {
+      const matches = tournament.matches || [];
+      if (!byeOnlyRound(matches, 0)) break;
+      if (!matches.some((match) => match.round > 0)) break;
+
+      tournament.matches = matches
+        .filter((match) => match.round > 0)
+        .map((match) => ({ ...match, round: match.round - 1 }));
+      changed = true;
+      recalc(tournament);
+    }
+
+    if (changed) {
+      if (!tournament.matches.length) {
+        tournament.size = null;
+        return changed;
+      }
+      const maxRound = Math.max(...tournament.matches.map((match) => match.round));
+      tournament.size = 2 ** (maxRound + 1);
+    }
+
+    return changed;
+  }
+
   function normalizeTeam(team) {
     return {
       id: team?.id || newId('team'),
@@ -235,6 +277,7 @@
       matches: (Array.isArray(raw?.matches) ? raw.matches : []).map(normalizeMatch)
     };
     recalc(tournament);
+    if (collapseByeRounds(tournament)) recalc(tournament);
     return tournament;
   }
 
@@ -1030,6 +1073,7 @@
       }
     }
     recalc(tournament);
+    if (collapseByeRounds(tournament)) recalc(tournament);
     renderTournaments();
     markDirty();
   }

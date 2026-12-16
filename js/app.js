@@ -247,6 +247,17 @@
       return true;
     },
 
+    // Сколько раундов реально видно в сетке. Если первый раунд целиком
+    // состоит из bye (команд стало меньше), он не считается.
+    bracketRoundCount(tournament) {
+      if (!tournament || !Array.isArray(tournament.matches)) return 0;
+      const rounds = new Set();
+      tournament.matches.forEach((match) => {
+        if (this.bracketMatchVisible(match)) rounds.add(match.round);
+      });
+      return rounds.size;
+    },
+
     renderBracket(container, tournament) {
       if (!container) return;
 
