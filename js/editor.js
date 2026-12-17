@@ -1,9 +1,11 @@
 /* Редактор статического site.json: тексты, турниры, команды и сетки. */
 (function () {
   const STORAGE_KEY = 'sa_static_editor_v1';
-  const SAVE_KEY = 'sa_save_key';
-  const AUTH_KEY = 'sa_admin_auth';
-  const ADMIN_PASSWORD_HASH = '2030019012607682';
+  // Адрес API авторизации на Cloudflare Worker (тот же домен, что и сайт).
+  // Пароль, сессии и ключ сохранения живут только на сервере.
+  const API_BASE = '/api';
+  // Старые ключи клиентской авторизации: удаляем, чтобы не оставались в браузере.
+  const LEGACY_KEYS = ['sa_save_key', 'sa_admin_auth'];
 
   const DEFAULT_SITE = {
     siteName: 'Лига школы №149',
@@ -44,7 +46,9 @@
     applications: [],
     pendingCount: 0,
     applicationsLoaded: false,
-    applicationsLoading: false
+    applicationsLoading: false,
+    applicationsError: '',
+    authenticated: false
   };
 
   const ui = {
@@ -93,34 +97,68 @@
     return value ? App.fmtDate(value, true) : '';
   }
 
-  function passwordHash(value) {
-    const text = String(value || '');
-    let h1 = 0xdeadbeef;
-    let h2 = 0x41c6ce57;
-    for (let index = 0; index < text.length; index += 1) {
-      const code = text.charCodeAt(index);
-      h1 = Math.imul(h1 ^ code, 2654435761);
-      h2 = Math.imul(h2 ^ code, 1597334677);
-    }
-    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
-    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
-    return String(4294967296 * (2097151 & h2) + (h1 >>> 0));
-  }
-
-  function isAuthenticated() {
+  function sweepLegacyKeys() {
     try {
-      return sessionStorage.getItem(AUTH_KEY) === '1';
+      for (const key of LEGACY_KEYS) {
+        localStorage.removeItem(key);
+        sessionStorage.removeItem(key);
+      }
     } catch {
-      return false;
+      // Приватный режим может запрещать хранилище — не страшно.
     }
   }
 
-  function rememberAuthentication() {
-    try {
-      sessionStorage.setItem(AUTH_KEY, '1');
-    } catch {
-      // Приватный режим может запрещать sessionStorage — пускаем без запоминания.
+  function apiUrl(path) {
+    return `${API_BASE}${path}`;
+  }
+
+  /**
+   * Запрос к API авторизации на Cloudflare Worker.
+   * Cookie сессии HttpOnly, поэтому браузер отправляет её сам (credentials).
+   * Заголовок X-Admin-Request — обязательная защита от CSRF для POST.
+   */
+  async function apiRequest(path, { method = 'GET', body, auth = true } = {}) {
+    const headers = { Accept: 'application/json' };
+    if (method !== 'GET') {
+      headers['Content-Type'] = 'application/json';
+      headers['X-Admin-Request'] = '1';
     }
+
+    let response;
+    try {
+      response = await fetch(apiUrl(path), {
+        method,
+        headers,
+        credentials: 'same-origin',
+        cache: 'no-store',
+        body: method === 'GET' ? undefined : JSON.stringify(body ?? {})
+      });
+    } catch {
+      const error = new Error('сервер авторизации недоступен. Проверьте подключение к интернету.');
+      error.network = true;
+      throw error;
+    }
+
+    const result = await response.json().catch(() => null);
+    if (!result || typeof result !== 'object') {
+      const error = new Error(`сервер авторизации ответил кодом ${response.status}.`);
+      error.status = response.status;
+      throw error;
+    }
+
+    if (response.status === 401 && auth) {
+      handleSessionLost();
+    }
+
+    if (!response.ok || result.ok === false) {
+      const error = new Error(result.error || `сервер ответил кодом ${response.status}.`);
+      error.status = response.status;
+      error.code = result.code;
+      error.result = result;
+      throw error;
+    }
+
+    return result;
   }
 
   function defaultBestOf(game, round, totalRounds) {
@@ -705,10 +743,6 @@
     rejected: 'Отклонена'
   };
 
-  function applicationsRelay() {
-    return String(state.data?.site?.relayUrl || '').trim().replace(/\/+$/, '');
-  }
-
   function updateApplicationsBadge() {
     if (!ui.applicationsBadge) return;
     const count = Number(state.pendingCount) || 0;
@@ -771,22 +805,13 @@
   function renderApplications(message = '') {
     if (!ui.applicationsList) return;
 
-    if (!applicationsRelay()) {
-      ui.applicationsList.innerHTML = '<div class="editor-empty">Сначала укажите адрес посредника в разделе «Сайт и тексты» и сохраните данные.</div>';
-      return;
-    }
-
-    if (!readSaveKey()) {
-      ui.applicationsList.innerHTML = `
-        <div class="editor-empty">
-          <p>Чтобы видеть заявки, введите ключ сохранения — тот же, что используется для кнопки «Сохранить на сайте».</p>
-          <button class="btn btn--primary btn--sm" type="button" data-action="connect-applications">Ввести ключ</button>
-        </div>`;
+    if (!state.authenticated) {
+      ui.applicationsList.innerHTML = '<div class="editor-empty">Войдите как администратор, чтобы увидеть заявки.</div>';
       return;
     }
 
     if (!state.applicationsLoaded && !state.applications.length) {
-      ui.applicationsList.innerHTML = `<div class="editor-empty">${esc(message || 'Загружаем заявки…')}</div>`;
+      ui.applicationsList.innerHTML = `<div class="editor-empty">${esc(message || state.applicationsError || 'Загружаем заявки…')}</div>`;
       return;
     }
 
@@ -819,14 +844,7 @@
   }
 
   async function loadApplications({ silent = false } = {}) {
-    const relay = applicationsRelay();
-    if (!relay) {
-      renderApplications();
-      return;
-    }
-
-    const key = readSaveKey();
-    if (!key) {
+    if (!state.authenticated) {
       renderApplications();
       return;
     }
@@ -834,22 +852,8 @@
 
     state.applicationsLoading = true;
     try {
-      const response = await fetch(`${relay}/applications`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ key, action: 'list' })
-      });
-      const result = await response.json().catch(() => null);
-
-      if (response.status === 403) {
-        forgetSaveKey();
-        renderApplications();
-        if (!silent) App.toast('Ключ сохранения не подошёл. Введите его заново.', 'error');
-        return;
-      }
-      if (!result?.ok) {
-        throw new Error(result?.error || `Сервер ответил кодом ${response.status}.`);
-      }
+      const result = await apiRequest('/applications', { method: 'POST', body: { action: 'list' } });
+      state.applicationsError = '';
 
       const previous = state.applicationsLoaded ? state.pendingCount : null;
       state.applications = Array.isArray(result.applications) ? result.applications : [];
@@ -867,9 +871,11 @@
         );
       }
     } catch (error) {
-      if (!silent) App.toast(`Не удалось загрузить заявки: ${error.message}`, 'error');
+      if (error.status === 401) return;
+      state.applicationsError = `Не удалось загрузить заявки: ${error.message}`;
+      if (!silent) App.toast(state.applicationsError, 'error');
       if (!state.applicationsLoaded) {
-        renderApplications(`Не удалось загрузить заявки: ${error.message}`);
+        renderApplications(state.applicationsError);
       }
     } finally {
       state.applicationsLoading = false;
@@ -919,31 +925,9 @@
       return;
     }
 
-    const relay = applicationsRelay();
-    if (!relay) {
-      App.toast('Сначала укажите адрес посредника', 'error');
-      return;
-    }
-    const key = ensureSaveKey();
-    if (!key) return;
-
     setApplicationBusy(id, true);
     try {
-      const response = await fetch(`${relay}/applications`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ key, action, id })
-      });
-      const result = await response.json().catch(() => null);
-
-      if (response.status === 403) {
-        forgetSaveKey();
-        renderApplications();
-        throw new Error('Ключ сохранения не подошёл. Введите его заново.');
-      }
-      if (!result?.ok) {
-        throw new Error(result?.error || `Сервер ответил кодом ${response.status}.`);
-      }
+      const result = await apiRequest('/applications', { method: 'POST', body: { action, id } });
 
       state.applications = Array.isArray(result.applications) ? result.applications : state.applications;
       state.pendingCount = Number(result.pendingCount) || 0;
@@ -958,6 +942,7 @@
         App.toast(`Заявка «${application.teamName}» отклонена`, 'ok');
       }
     } catch (error) {
+      if (error.status === 401) return;
       App.toast(`Не удалось обработать заявку: ${error.message}`, 'error');
       setApplicationBusy(id, false);
       loadApplications({ silent: true });
@@ -969,25 +954,9 @@
     if (!application) return;
     if (!window.confirm(`Удалить заявку «${application.teamName}» из списка? Команда в турнире останется.`)) return;
 
-    const relay = applicationsRelay();
-    if (!relay) {
-      App.toast('Сначала укажите адрес посредника', 'error');
-      return;
-    }
-    const key = ensureSaveKey();
-    if (!key) return;
-
     setApplicationBusy(id, true);
     try {
-      const response = await fetch(`${relay}/applications`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ key, action: 'delete', id })
-      });
-      const result = await response.json().catch(() => null);
-      if (!result?.ok) {
-        throw new Error(result?.error || `Сервер ответил кодом ${response.status}.`);
-      }
+      const result = await apiRequest('/applications', { method: 'POST', body: { action: 'delete', id } });
 
       state.applications = Array.isArray(result.applications) ? result.applications : [];
       state.pendingCount = Number(result.pendingCount) || 0;
@@ -995,24 +964,28 @@
       updateApplicationsBadge();
       App.toast('Заявка удалена из списка', 'ok');
     } catch (error) {
+      if (error.status === 401) return;
       App.toast(`Не удалось удалить заявку: ${error.message}`, 'error');
       setApplicationBusy(id, false);
     }
   }
 
+  let applicationsPollingStarted = false;
+
   function startApplicationsPolling() {
-    if (applicationsTimer) return;
+    if (applicationsPollingStarted) return;
+    applicationsPollingStarted = true;
     applicationsTimer = window.setInterval(() => {
-      if (document.visibilityState === 'visible' && readSaveKey()) {
+      if (document.visibilityState === 'visible' && state.authenticated && state.initialized) {
         loadApplications({ silent: true });
       }
     }, 25000);
 
     window.addEventListener('focus', () => {
-      if (readSaveKey() && state.initialized) loadApplications({ silent: true });
+      if (state.authenticated && state.initialized) loadApplications({ silent: true });
     });
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible' && readSaveKey() && state.initialized) {
+      if (document.visibilityState === 'visible' && state.authenticated && state.initialized) {
         loadApplications({ silent: true });
       }
     });
@@ -1373,52 +1346,11 @@
   /* Верхняя панель                                                      */
   /* ------------------------------------------------------------------ */
 
-  function readSaveKey() {
-    try {
-      return localStorage.getItem(SAVE_KEY) || '';
-    } catch {
-      return '';
-    }
-  }
-
-  function rememberSaveKey(value) {
-    try {
-      localStorage.setItem(SAVE_KEY, value);
-    } catch {
-      // Приватный режим может запрещать localStorage.
-    }
-  }
-
-  function forgetSaveKey() {
-    try {
-      localStorage.removeItem(SAVE_KEY);
-    } catch {
-      // ignore
-    }
-  }
-
-  function ensureSaveKey() {
-    let key = readSaveKey();
-    if (key) return key;
-
-    const entered = window.prompt('Введите ключ сохранения. Его выдаёт организатор сайта.');
-    if (!entered) return '';
-    key = entered.trim();
-    if (!key) return '';
-    rememberSaveKey(key);
-    return key;
-  }
-
   async function saveOnline() {
-    const site = state.data.site;
-    const relay = String(site.relayUrl || '').trim().replace(/\/+$/, '');
-    if (!relay) {
-      App.toast('Сначала укажите адрес посредника в блоке «Заявки в Telegram»', 'error');
+    if (!state.authenticated) {
+      showLogin();
       return;
     }
-
-    const key = ensureSaveKey();
-    if (!key) return;
 
     if (!window.confirm('Опубликовать изменения на сайте? Их сразу увидят все посетители.')) {
       return;
@@ -1426,16 +1358,7 @@
 
     setStatus('Сохраняем на сайте…', 'is-dirty');
     try {
-      const response = await fetch(`${relay}/save`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ key, data: buildExport() })
-      });
-      const result = await response.json().catch(() => null);
-      if (!result?.ok) {
-        if (response.status === 403) forgetSaveKey();
-        throw new Error(result?.error || `Сервер ответил кодом ${response.status}.`);
-      }
+      await apiRequest('/save', { method: 'POST', body: { data: buildExport() } });
 
       state.dirty = false;
       clearTimeout(draftTimer);
@@ -1448,6 +1371,10 @@
       setStatus('Сохранено на сайте', 'is-saved');
       App.toast('Изменения сохранены на сайте', 'ok');
     } catch (error) {
+      if (error.status === 401) {
+        setStatus('Сессия истекла — войдите заново', 'is-dirty');
+        return;
+      }
       setStatus('Не удалось сохранить на сайте', 'is-dirty');
       App.toast(`Не удалось сохранить: ${error.message}`, 'error');
     }
@@ -1529,9 +1456,6 @@
       case 'refresh-applications':
         loadApplications({ silent: false });
         break;
-      case 'connect-applications':
-        if (ensureSaveKey()) loadApplications({ silent: false });
-        break;
       case 'accept-application':
         decideApplication(button.dataset.appId, 'accept');
         break;
@@ -1542,12 +1466,7 @@
         removeApplication(button.dataset.appId);
         break;
       case 'logout':
-        try {
-          sessionStorage.removeItem(AUTH_KEY);
-        } catch {
-          // ignore
-        }
-        location.reload();
+        logout();
         break;
       default:
         break;
@@ -1593,13 +1512,60 @@
   /* ------------------------------------------------------------------ */
 
   let editorStarted = false;
+  let loginBusy = false;
 
-  function showLogin() {
+  function showLogin(message = '') {
     document.body.classList.add('is-locked');
-    if (ui.loginError) ui.loginError.textContent = '';
+    if (ui.loginError) ui.loginError.textContent = message;
     if (ui.password) {
       ui.password.value = '';
       window.setTimeout(() => ui.password.focus(), 60);
+    }
+  }
+
+  function showEditor() {
+    document.body.classList.remove('is-locked');
+    if (ui.loginError) ui.loginError.textContent = '';
+  }
+
+  function resetEditorState() {
+    editorStarted = false;
+    state.initialized = false;
+    state.applications = [];
+    state.pendingCount = 0;
+    state.applicationsLoaded = false;
+    state.applicationsLoading = false;
+    state.applicationsError = '';
+    updateApplicationsBadge();
+    renderApplications();
+  }
+
+  function handleSessionLost() {
+    if (!state.authenticated) return;
+    state.authenticated = false;
+    resetEditorState();
+    showLogin('Сессия истекла. Войдите заново.');
+    App.toast('Сессия истекла. Войдите заново.', 'error');
+  }
+
+  async function logout() {
+    try {
+      await apiRequest('/auth/logout', { method: 'POST', body: {}, auth: false });
+    } catch {
+      // Сессию всё равно считаем закрытой на этом устройстве.
+    }
+    state.authenticated = false;
+    resetEditorState();
+    showLogin();
+    App.toast('Вы вышли из админки', 'ok');
+  }
+
+  async function checkSession() {
+    try {
+      const result = await apiRequest('/auth/session', { auth: false });
+      return Boolean(result.authenticated);
+    } catch {
+      return false;
     }
   }
 
@@ -1633,7 +1599,7 @@
       state.initialized = true;
       updateApplicationsBadge();
       renderApplications();
-      if (readSaveKey()) loadApplications({ silent: true });
+      if (state.authenticated) loadApplications({ silent: true });
       startApplicationsPolling();
     } catch (error) {
       ui.list.innerHTML = `<div class="editor-empty">Не удалось загрузить data/site.json: ${esc(error.message)}</div>`;
@@ -1641,27 +1607,50 @@
     }
   }
 
-  ui.loginForm?.addEventListener('submit', (event) => {
-    event.preventDefault();
-    const value = ui.password?.value || '';
+  sweepLegacyKeys();
 
-    if (passwordHash(value) !== ADMIN_PASSWORD_HASH) {
-      if (ui.loginError) ui.loginError.textContent = 'Неверный пароль';
-      ui.password?.select();
+  ui.loginForm?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (loginBusy) return;
+
+    const value = ui.password?.value || '';
+    if (!value.trim()) {
+      if (ui.loginError) ui.loginError.textContent = 'Введите пароль';
+      ui.password?.focus();
       return;
     }
 
-    rememberAuthentication();
+    const button = ui.loginForm.querySelector('button[type="submit"]');
+    loginBusy = true;
+    if (button) button.disabled = true;
     if (ui.loginError) ui.loginError.textContent = '';
-    if (ui.password) ui.password.value = '';
-    document.body.classList.remove('is-locked');
-    startEditor();
+
+    try {
+      // Пароль проверяет только сервер (Cloudflare Worker), в браузере хеша нет.
+      await apiRequest('/auth/login', { method: 'POST', body: { password: value }, auth: false });
+      state.authenticated = true;
+      if (ui.password) ui.password.value = '';
+      showEditor();
+      startEditor();
+    } catch (error) {
+      if (ui.loginError) {
+        ui.loginError.textContent = error.message || 'Не удалось войти';
+      }
+      ui.password?.select();
+    } finally {
+      loginBusy = false;
+      if (button) button.disabled = false;
+    }
   });
 
-  if (isAuthenticated()) {
-    document.body.classList.remove('is-locked');
-    startEditor();
-  } else {
-    showLogin();
-  }
+  (async function boot() {
+    const active = await checkSession();
+    if (active) {
+      state.authenticated = true;
+      showEditor();
+      startEditor();
+    } else {
+      showLogin();
+    }
+  })();
 })();
