@@ -6,8 +6,8 @@
   <title>Редактор данных — Лига школы №149</title>
   <meta name="robots" content="noindex">
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./css/style.css?v=20261216-6">
-  <link rel="stylesheet" href="./css/editor.css?v=20261216-6">
+  <link rel="stylesheet" href="./css/style.css?v=20261216-7">
+  <link rel="stylesheet" href="./css/editor.css?v=20261216-7">
 </head>
 <body class="editor-body is-locked">
   <section class="login-page editor-lock" id="loginGate">
@@ -155,7 +155,7 @@
                 <span class="small muted" id="botStatus"></span>
               </div>
               <div class="field editor-span">
-                <p class="small muted">Токен бота и ID чата хранятся в переменных окружения Netlify и на сайте не публикуются. Турниры и тексты сохраняются кнопкой «Сохранить на сайте»: данные лежат в хранилище Netlify и сразу видны всем. Инструкция — в файле <code>netlify/README.md</code>.</p>
+                <p class="small muted">Вход в админку проверяется на сервере (Cloudflare Worker): пароль и сессия хранятся не в браузере, а в защищённом сервисе. Токен бота и ID чата хранятся в переменных окружения Netlify и на сайте не публикуются. Турниры и тексты сохраняются кнопкой «Сохранить на сайте»: данные лежат в хранилище Netlify и сразу видны всем. Инструкции — в файлах <code>admin-worker/README.md</code> и <code>netlify/README.md</code>.</p>
               </div>
             </div>
           </div>
@@ -188,7 +188,7 @@
 
   <div class="toast-stack" id="toastStack"></div>
 
-  <script src="./js/app.js?v=20261216-6"></script>
-  <script src="./js/editor.js?v=20261216-6"></script>
+  <script src="./js/app.js?v=20261216-7"></script>
+  <script src="./js/editor.js?v=20261216-7"></script>
 </body>
 </html>
