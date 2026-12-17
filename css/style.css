@@ -1207,6 +1207,108 @@ button {
   min-width: 150px;
 }
 
+/* Групповой этап (12 команд и другие числа не из ряда 8/16/32):
+   колонки групп по 3 команды, затем плей-офф в тех же цветах. */
+.bracket-group {
+  flex-basis: 190px;
+  min-width: 190px;
+}
+
+.bracket-group .bracket-round__matches {
+  display: grid;
+  gap: 16px;
+  height: auto;
+}
+
+.bracket-group .match {
+  position: relative;
+  top: auto;
+}
+
+.bracket-round--playoff-start::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -16px;
+  z-index: 0;
+  width: 1px;
+  background: var(--line);
+}
+
+.group-standings {
+  margin-top: 14px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.group-standings__head,
+.group-standing {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) 26px;
+  align-items: center;
+  gap: 6px;
+}
+
+.group-standings__head {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.group-standings__head span:last-child {
+  text-align: center;
+}
+
+.group-standing {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 12px;
+}
+
+.group-standing.is-qualify {
+  background: var(--accent-soft);
+  box-shadow: inset 2px 0 0 var(--accent);
+  font-weight: 600;
+}
+
+.group-standing__place {
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 10px;
+}
+
+.group-standing__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.group-standing__wins {
+  color: var(--accent);
+  font-family: var(--mono);
+  font-weight: 700;
+  text-align: center;
+}
+
+.group-standings__empty,
+.group-standings__note {
+  padding: 7px 8px;
+  color: var(--muted);
+  font-size: 10.5px;
+}
+
+.group-standings__note {
+  border-top: 1px solid var(--line);
+  background: var(--bg-2);
+}
+
 .bracket-round__title {
   display: flex;
   align-items: center;
@@ -2941,6 +3043,11 @@ button.match__slot {
   .bracket-round--champion {
     flex-basis: 140px;
     min-width: 140px;
+  }
+
+  .bracket-group {
+    flex-basis: 176px;
+    min-width: 176px;
   }
 
   .bracket-round__title {

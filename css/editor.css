@@ -362,6 +362,70 @@
   gap: 12px;
 }
 
+.editor-round--playoff {
+  padding-left: 14px;
+  border-left: 1px solid var(--line);
+}
+
+.editor-standings {
+  margin-top: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-2);
+  overflow: hidden;
+}
+
+.editor-standings__title {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 0.7rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.editor-standing {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink-soft);
+  font-size: 0.78rem;
+}
+
+.editor-standing:last-child {
+  border-bottom: 0;
+}
+
+.editor-standing.is-qualify {
+  background: var(--accent-soft);
+  box-shadow: inset 2px 0 0 var(--accent);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.editor-standing__place {
+  color: var(--muted);
+  font-family: var(--mono, monospace);
+  font-size: 0.7rem;
+}
+
+.editor-standing__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.editor-standing__wins {
+  color: var(--muted);
+  font-family: var(--mono, monospace);
+  font-size: 0.68rem;
+  white-space: nowrap;
+}
+
 .editor-match {
   padding: 10px;
   border: 1px solid var(--line);
