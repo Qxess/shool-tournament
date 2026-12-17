@@ -24,6 +24,95 @@
     );
   }
 
+  function isGroupMatch(match) {
+    return Boolean(match && match.stage === 'group');
+  }
+
+  // Таблица групп по 3 команды: победы, разница и сумма очков.
+  // Пока в группе не сыграны все матчи, qualifiers пустые.
+  function computeGroupStandings(matches) {
+    const list = (Array.isArray(matches) ? matches : [])
+      .filter(isGroupMatch)
+      .slice()
+      .sort((a, b) => (Number(a.index) || 0) - (Number(b.index) || 0));
+    const labels = Array.from(new Set(list.map((match) => String(match.group || 'A')))).sort();
+    const result = new Map();
+
+    for (const label of labels) {
+      const groupMatches = list.filter((match) => String(match.group || 'A') === label);
+      const order = [];
+      const stats = new Map();
+      const ensure = (teamId) => {
+        if (!teamId) return null;
+        if (!stats.has(teamId)) {
+          stats.set(teamId, {
+            teamId,
+            wins: 0,
+            losses: 0,
+            diff: 0,
+            scoreFor: 0,
+            order: order.length
+          });
+          order.push(teamId);
+        }
+        return stats.get(teamId);
+      };
+
+      for (const match of groupMatches) {
+        ensure(match.team1Id);
+        ensure(match.team2Id);
+      }
+
+      let sawPair = false;
+      let complete = true;
+      for (const match of groupMatches) {
+        if (!match.team1Id || !match.team2Id) continue;
+        sawPair = true;
+        const validWinner = match.winnerId === match.team1Id || match.winnerId === match.team2Id;
+        if (!validWinner) {
+          complete = false;
+          continue;
+        }
+        const first = stats.get(match.team1Id);
+        const second = stats.get(match.team2Id);
+        if (match.winnerId === match.team1Id) {
+          first.wins += 1;
+          second.losses += 1;
+        } else {
+          second.wins += 1;
+          first.losses += 1;
+        }
+        const score1 = Number.isFinite(match.score1) ? match.score1 : 0;
+        const score2 = Number.isFinite(match.score2) ? match.score2 : 0;
+        first.diff += score1 - score2;
+        second.diff += score2 - score1;
+        first.scoreFor += score1;
+        second.scoreFor += score2;
+      }
+
+      if (!sawPair) complete = false;
+      const sorted = order
+        .map((teamId) => stats.get(teamId))
+        .sort((a, b) => (
+          b.wins - a.wins
+          || b.diff - a.diff
+          || b.scoreFor - a.scoreFor
+          || a.order - b.order
+        ));
+
+      result.set(label, {
+        label,
+        teams: sorted,
+        complete,
+        qualifiers: complete
+          ? [sorted[0]?.teamId ?? null, sorted[1]?.teamId ?? null]
+          : [null, null]
+      });
+    }
+
+    return result;
+  }
+
   // Свежие данные, сохранённые из админки, лежат в Netlify. Если их ещё нет
   // или посредник недоступен, сайт работает на data/site.json из репозитория.
   async function fetchSavedData(relay) {
@@ -258,6 +347,16 @@
       return rounds.size;
     },
 
+    // Новый формат для числа команд, не кратного 8 (12 команд и т.п.):
+    // в матчах появляется пометка stage: 'group'. Старые сетки её не имеют.
+    isGroupBracket(tournament) {
+      return Boolean(
+        tournament
+        && Array.isArray(tournament.matches)
+        && tournament.matches.some(isGroupMatch)
+      );
+    },
+
     renderBracket(container, tournament) {
       if (!container) return;
 
@@ -268,6 +367,11 @@
             <h3>Сетка ещё не собрана</h3>
             <p>Сетка появится после того, как организатор добавит команды и проведёт жеребьёвку.</p>
           </div>`;
+        return;
+      }
+
+      if (this.isGroupBracket(tournament)) {
+        this.renderGroupBracket(container, tournament);
         return;
       }
 
@@ -429,6 +533,173 @@
           </div>
         </div>`;
 
+      this.drawBracketLines(container);
+    },
+
+    // Сетка с групповым этапом: колонки групп по 3 команды, затем
+    // плей-офф (1/4, 1/2, финал) и чемпион. Цвета и карточки матчей —
+    // те же, что в обычной сетке.
+    renderGroupBracket(container, tournament) {
+      const teamsById = new Map((tournament.teams || []).map((team) => [team.id, team]));
+      const allMatches = tournament.matches || [];
+      const groupMatches = allMatches
+        .filter(isGroupMatch)
+        .slice()
+        .sort((a, b) => a.index - b.index);
+      const playoffMatches = allMatches
+        .filter((match) => !isGroupMatch(match))
+        .slice()
+        .sort((a, b) => a.round - b.round || a.index - b.index);
+      const standings = computeGroupStandings(allMatches);
+      const labels = Array.from(standings.keys()).sort();
+
+      const matchHeight = 65;
+      const matchGap = 16;
+      const unit = matchHeight + matchGap;
+
+      const baseRound = playoffMatches.length
+        ? Math.min(...playoffMatches.map((match) => match.round))
+        : 0;
+      const maxRound = playoffMatches.length
+        ? Math.max(...playoffMatches.map((match) => match.round))
+        : 0;
+
+      const visibleByRound = new Map();
+      for (let round = baseRound; round <= maxRound; round += 1) {
+        const list = playoffMatches
+          .filter((match) => match.round === round)
+          .slice()
+          .sort((a, b) => a.index - b.index);
+        if (list.length) visibleByRound.set(round, list);
+      }
+
+      const weightOf = (round) => {
+        if (round <= baseRound) return 1;
+        return 2 ** (round - baseRound);
+      };
+      const rootWeight = playoffMatches.length ? weightOf(maxRound) : 1;
+      const areaHeight = playoffMatches.length ? rootWeight * unit - matchGap : 0;
+      const tops = new Map();
+
+      const layout = (round, index, top) => {
+        if (round <= baseRound) {
+          const center = top + matchHeight / 2;
+          tops.set(`${round}:${index}`, center - matchHeight / 2);
+          return center;
+        }
+        const children = [index * 2, index * 2 + 1].map((childIndex, childPos) => (
+          layout(round - 1, childIndex, top + childPos * weightOf(round - 1) * unit)
+        ));
+        const center = (children[0] + children[1]) / 2;
+        tops.set(`${round}:${index}`, center - matchHeight / 2);
+        return center;
+      };
+
+      if (playoffMatches.length) layout(maxRound, 0, 0);
+
+      const slotMarkup = (match, slotNumber, teamId, score) => {
+        const team = teamId ? teamsById.get(teamId) : null;
+        const isWinner = Boolean(team && match.winnerId === team.id);
+        const isLoser = Boolean(team && match.winnerId && match.winnerId !== team.id);
+        const otherTeamId = slotNumber === 1 ? match.team2Id : match.team1Id;
+        const classes = [
+          'match__slot',
+          team ? '' : 'is-empty',
+          isWinner ? 'is-winner' : '',
+          isLoser ? 'is-loser' : '',
+          !team && otherTeamId ? 'is-bye' : ''
+        ].filter(Boolean).join(' ');
+        const name = team ? this.esc(team.name) : 'Ожидает соперника';
+        const scoreText = score === null || score === undefined ? '' : String(score);
+        return `
+          <div class="${classes}">
+            <span class="match__name">${name}</span>
+            <span class="match__score">${scoreText}</span>
+          </div>`;
+      };
+
+      const matchCard = (match, attributes) => {
+        const state = this.matchState(match);
+        const classes = [
+          'match',
+          state.className === 'done' ? 'match--done' : '',
+          state.className === 'ready' ? 'match--ready' : ''
+        ].filter(Boolean).join(' ');
+        return `
+          <article class="${classes}"
+                   data-match="${this.esc(match.id)}"
+                   ${attributes}
+                   title="Bo${match.bestOf} · ${this.esc(state.label)}">
+            ${slotMarkup(match, 1, match.team1Id, match.score1)}
+            ${slotMarkup(match, 2, match.team2Id, match.score2)}
+          </article>`;
+      };
+
+      const groupColumns = labels.map((label) => {
+        const entry = standings.get(label);
+        const list = groupMatches.filter((match) => String(match.group || 'A') === label);
+        const rows = entry.teams.map((row, index) => {
+          const team = teamsById.get(row.teamId);
+          const qualify = index < 2 && entry.complete;
+          return `
+            <div class="group-standing${qualify ? ' is-qualify' : ''}" title="${this.esc(team ? team.name : '')}">
+              <span class="group-standing__place">${index + 1}</span>
+              <span class="group-standing__name">${this.esc(team ? team.name : '—')}</span>
+              <span class="group-standing__wins">${row.wins}</span>
+            </div>`;
+        }).join('');
+        return `
+          <div class="bracket-round bracket-group" data-group="${this.esc(label)}">
+            <div class="bracket-round__title">Группа ${this.esc(label)}</div>
+            <div class="bracket-round__matches bracket-group__matches">
+              ${list.map((match) => matchCard(match, `data-group="${this.esc(label)}"`)).join('')}
+            </div>
+            <div class="group-standings">
+              <div class="group-standings__head">
+                <span>#</span><span>Команда</span><span>В</span>
+              </div>
+              ${rows || '<div class="group-standings__empty">Нет команд</div>'}
+              <div class="group-standings__note">${entry.complete
+                ? '1–2 места выходят в плей-офф'
+                : 'Каждая команда играет 2 матча'}</div>
+            </div>
+          </div>`;
+      });
+
+      const playoffColumns = [];
+      for (let round = baseRound; round <= maxRound; round += 1) {
+        const list = visibleByRound.get(round) || [];
+        if (!list.length) continue;
+        playoffColumns.push(`
+          <div class="bracket-round bracket-round--playoff${round === baseRound ? ' bracket-round--playoff-start' : ''}" data-round="${round}">
+            <div class="bracket-round__title">${this.esc(this.roundTitleFor(round, maxRound))}</div>
+            <div class="bracket-round__matches" style="height:${areaHeight}px">
+              ${list.map((match) => matchCard(
+                match,
+                `data-round="${round}" data-index="${match.index}" style="top:${tops.get(`${round}:${match.index}`) ?? 0}px"`
+              )).join('')}
+            </div>
+          </div>`);
+      }
+
+      const championName = tournament.champion ? tournament.champion.name : '';
+      const finalTop = playoffMatches.length
+        ? (tops.get(`${maxRound}:0`) ?? Math.max(0, (areaHeight - matchHeight) / 2))
+        : 0;
+      const championTop = finalTop + (matchHeight - 34) / 2;
+      const championColumn = playoffMatches.length ? `
+        <div class="bracket-round bracket-round--champion" data-round="${maxRound + 1}">
+          <div class="bracket-round__title">Чемпион</div>
+          <div class="bracket-round__matches" style="height:${areaHeight}px">
+            <div class="bracket-champion${championName ? '' : ' is-empty'}"
+                 style="top:${championTop}px"
+                 data-champion>
+              ${championName ? this.esc(championName) : 'Ожидает финала'}
+            </div>
+          </div>
+        </div>` : '';
+
+      container.innerHTML = groupColumns.join('') + playoffColumns.join('') + championColumn;
       this.drawBracketLines(container);
     },
 

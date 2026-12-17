@@ -178,6 +178,119 @@
     return order.slice(0, size);
   }
 
+  function isGroupMatch(match) {
+    return Boolean(match && match.stage === 'group');
+  }
+
+  function hasGroupStage(tournament) {
+    return Boolean(tournament && Array.isArray(tournament.matches) && tournament.matches.some(isGroupMatch));
+  }
+
+  // Групповой формат для чисел команд, не кратных 8, где из групп по 3
+  // выходит ровно степень двойки команд: 3, 6 и 12 команд.
+  function usesGroupStage(teamCount) {
+    const count = Number(teamCount) || 0;
+    if (count < 3 || count % 8 === 0 || count % 3 !== 0) return false;
+    const qualifiers = (count / 3) * 2;
+    return (qualifiers & (qualifiers - 1)) === 0;
+  }
+
+  function computeGroupStandings(matches) {
+    const list = (Array.isArray(matches) ? matches : [])
+      .filter(isGroupMatch)
+      .slice()
+      .sort((a, b) => (Number(a.index) || 0) - (Number(b.index) || 0));
+    const labels = Array.from(new Set(list.map((match) => String(match.group || 'A')))).sort();
+    const result = new Map();
+
+    for (const label of labels) {
+      const groupMatches = list.filter((match) => String(match.group || 'A') === label);
+      const order = [];
+      const stats = new Map();
+      const ensure = (teamId) => {
+        if (!teamId) return null;
+        if (!stats.has(teamId)) {
+          stats.set(teamId, {
+            teamId,
+            wins: 0,
+            losses: 0,
+            diff: 0,
+            scoreFor: 0,
+            order: order.length
+          });
+          order.push(teamId);
+        }
+        return stats.get(teamId);
+      };
+
+      for (const match of groupMatches) {
+        ensure(match.team1Id);
+        ensure(match.team2Id);
+      }
+
+      let sawPair = false;
+      let complete = true;
+      for (const match of groupMatches) {
+        if (!match.team1Id || !match.team2Id) continue;
+        sawPair = true;
+        const validWinner = match.winnerId === match.team1Id || match.winnerId === match.team2Id;
+        if (!validWinner) {
+          complete = false;
+          continue;
+        }
+        const first = stats.get(match.team1Id);
+        const second = stats.get(match.team2Id);
+        if (match.winnerId === match.team1Id) {
+          first.wins += 1;
+          second.losses += 1;
+        } else {
+          second.wins += 1;
+          first.losses += 1;
+        }
+        const score1 = Number.isFinite(match.score1) ? match.score1 : 0;
+        const score2 = Number.isFinite(match.score2) ? match.score2 : 0;
+        first.diff += score1 - score2;
+        second.diff += score2 - score1;
+        first.scoreFor += score1;
+        second.scoreFor += score2;
+      }
+
+      if (!sawPair) complete = false;
+      const sorted = order
+        .map((teamId) => stats.get(teamId))
+        .sort((a, b) => (
+          b.wins - a.wins
+          || b.diff - a.diff
+          || b.scoreFor - a.scoreFor
+          || a.order - b.order
+        ));
+
+      result.set(label, {
+        label,
+        teams: sorted,
+        complete,
+        qualifiers: complete
+          ? [sorted[0]?.teamId ?? null, sorted[1]?.teamId ?? null]
+          : [null, null]
+      });
+    }
+
+    return result;
+  }
+
+  function groupQualifierSlots(standings) {
+    const labels = Array.from(standings.keys()).sort();
+    const groupCount = labels.length;
+    if (!groupCount) return [];
+    return seedOrder(groupCount * 2).map((seed) => {
+      if (seed <= groupCount) {
+        return standings.get(labels[seed - 1])?.qualifiers?.[0] ?? null;
+      }
+      const entry = standings.get(labels[seed - groupCount - 1]);
+      return entry?.qualifiers?.[1] ?? null;
+    });
+  }
+
   function recalc(tournament) {
     const matches = (tournament.matches || []).slice().sort((a, b) => a.round - b.round || a.index - b.index);
     if (!matches.length) {
@@ -192,36 +305,66 @@
       roundSizes[match.round] = Math.max(roundSizes[match.round] || 0, match.index + 1);
     }
 
-    for (let round = 0; round <= maxRound; round += 1) {
-      const count = roundSizes[round] || 0;
-      for (let index = 0; index < count; index += 1) {
-        const match = byKey.get(`${round}:${index}`);
-        if (!match) continue;
+    const groups = matches.some(isGroupMatch);
+    const clearInvalid = (match) => {
+      if (match.winnerId && match.winnerId !== match.team1Id && match.winnerId !== match.team2Id) {
+        match.winnerId = null;
+        match.score1 = null;
+        match.score2 = null;
+      }
+      if (
+        groups
+        && isGroupMatch(match)
+        && (!match.team1Id || !match.team2Id)
+        && (match.winnerId || match.score1 !== null || match.score2 !== null)
+      ) {
+        match.winnerId = null;
+        match.score1 = null;
+        match.score2 = null;
+      }
+    };
 
-        if (round > 0) {
-          const previousA = byKey.get(`${round - 1}:${index * 2}`);
-          const previousB = byKey.get(`${round - 1}:${index * 2 + 1}`);
-          match.team1Id = previousA?.winnerId ?? null;
-          match.team2Id = previousB?.winnerId ?? null;
-        }
-
-        if (match.winnerId && match.winnerId !== match.team1Id && match.winnerId !== match.team2Id) {
-          match.winnerId = null;
+    // Первый раунд: группы или обычные пары с bye.
+    for (let index = 0; index < (roundSizes[0] || 0); index += 1) {
+      const match = byKey.get(`0:${index}`);
+      if (!match) continue;
+      clearInvalid(match);
+      if (!groups && !match.winnerId) {
+        if (match.team1Id && !match.team2Id) {
+          match.winnerId = match.team1Id;
+          match.score1 = null;
+          match.score2 = null;
+        } else if (!match.team1Id && match.team2Id) {
+          match.winnerId = match.team2Id;
           match.score1 = null;
           match.score2 = null;
         }
+      }
+    }
 
-        if (round === 0 && !match.winnerId) {
-          if (match.team1Id && !match.team2Id) {
-            match.winnerId = match.team1Id;
-            match.score1 = null;
-            match.score2 = null;
-          } else if (!match.team1Id && match.team2Id) {
-            match.winnerId = match.team2Id;
-            match.score1 = null;
-            match.score2 = null;
-          }
+    for (let round = 1; round <= maxRound; round += 1) {
+      const count = roundSizes[round] || 0;
+
+      if (groups && round === 1) {
+        const slots = groupQualifierSlots(computeGroupStandings(matches));
+        for (let index = 0; index < count; index += 1) {
+          const match = byKey.get(`1:${index}`);
+          if (!match) continue;
+          match.team1Id = slots[index * 2] ?? null;
+          match.team2Id = slots[index * 2 + 1] ?? null;
+          clearInvalid(match);
         }
+        continue;
+      }
+
+      for (let index = 0; index < count; index += 1) {
+        const match = byKey.get(`${round}:${index}`);
+        if (!match) continue;
+        const previousA = byKey.get(`${round - 1}:${index * 2}`);
+        const previousB = byKey.get(`${round - 1}:${index * 2 + 1}`);
+        match.team1Id = previousA?.winnerId ?? null;
+        match.team2Id = previousB?.winnerId ?? null;
+        clearInvalid(match);
       }
     }
 
@@ -248,6 +391,7 @@
   // следующем раунде, а сетка должна соответствовать числу команд —
   // 8 команд играют с четверть-финала, а не с 1/8.
   function collapseByeRounds(tournament) {
+    if (hasGroupStage(tournament)) return false;
     let changed = false;
 
     for (let step = 0; step < 32; step += 1) {
@@ -288,7 +432,7 @@
   function normalizeMatch(match) {
     const score1 = match?.score1 === null || match?.score1 === undefined ? null : Number(match.score1);
     const score2 = match?.score2 === null || match?.score2 === undefined ? null : Number(match.score2);
-    return {
+    const normalized = {
       id: match?.id || newId('match'),
       round: Number(match?.round) || 0,
       index: Number(match?.index) || 0,
@@ -299,6 +443,11 @@
       score2: Number.isFinite(score2) ? score2 : null,
       winnerId: match?.winnerId || null
     };
+    if (match?.stage === 'group') {
+      normalized.stage = 'group';
+      normalized.group = String(match?.group || 'A').trim().toUpperCase().slice(0, 2) || 'A';
+    }
+    return normalized;
   }
 
   function normalizeTournament(raw) {
@@ -403,7 +552,8 @@
           team2Id: match.team2Id || null,
           score1: match.score1 ?? null,
           score2: match.score2 ?? null,
-          winnerId: match.winnerId || null
+          winnerId: match.winnerId || null,
+          ...(match.stage === 'group' ? { stage: 'group', group: match.group || 'A' } : {})
         }));
 
       const prepared = { ...tournament, teams, matches };
@@ -562,9 +712,9 @@
     const team1 = findTeam(tournament, match.team1Id);
     const team2 = findTeam(tournament, match.team2Id);
     const winner = findTeam(tournament, match.winnerId);
-    const emptyName = (side) => {
-      if (match.round !== 0) return 'Ожидает соперника';
-      return side === 1 ? 'Свободный слот' : 'Свободный слот';
+    const emptyName = () => {
+      if (isGroupMatch(match) || match.round !== 0) return 'Ожидает соперника';
+      return 'Свободный слот';
     };
     const score1 = match.score1 === null ? '' : match.score1;
     const score2 = match.score2 === null ? '' : match.score2;
@@ -598,6 +748,61 @@
     }
 
     const maxRound = Math.max(...tournament.matches.map((match) => match.round));
+
+    if (hasGroupStage(tournament)) {
+      const standings = computeGroupStandings(tournament.matches);
+      const labels = Array.from(standings.keys()).sort();
+      const groupMatches = tournament.matches
+        .filter(isGroupMatch)
+        .slice()
+        .sort((a, b) => a.index - b.index);
+
+      const groupColumns = labels.map((label) => {
+        const entry = standings.get(label);
+        const list = groupMatches.filter((match) => String(match.group || 'A') === label);
+        const rows = entry.teams.map((row, index) => {
+          const team = findTeam(tournament, row.teamId);
+          const qualify = index < 2 && entry.complete;
+          return `
+            <div class="editor-standing${qualify ? ' is-qualify' : ''}">
+              <span class="editor-standing__place">${index + 1}</span>
+              <span class="editor-standing__name" title="${esc(team?.name || '')}">${esc(team?.name || '—')}</span>
+              <span class="editor-standing__wins">${row.wins} ${App.plural(row.wins, 'победа', 'победы', 'побед')}</span>
+            </div>`;
+        }).join('');
+        return `
+          <div class="editor-round editor-group" data-group="${esc(label)}">
+            <div class="editor-round__title">Группа ${esc(label)}</div>
+            <div class="editor-round__matches">
+              ${list.map((match) => matchMarkup(tournament, match)).join('')}
+            </div>
+            ${entry.teams.length ? `<div class="editor-standings">
+              <div class="editor-standings__title">${entry.complete ? 'Топ-2 выходят в плей-офф' : 'Положение в группе'}</div>
+              ${rows}
+            </div>` : ''}
+          </div>`;
+      }).join('');
+
+      const playoffColumns = [];
+      for (let round = 1; round <= maxRound; round += 1) {
+        const list = tournament.matches
+          .filter((match) => match.round === round && !isGroupMatch(match))
+          .filter((match) => App.bracketMatchVisible(match))
+          .slice()
+          .sort((a, b) => a.index - b.index);
+        if (!list.length) continue;
+        playoffColumns.push({ list, title: App.roundTitleFor(round, maxRound) });
+      }
+
+      return `<div class="editor-bracket editor-bracket--groups">${groupColumns}${playoffColumns.map((column) => `
+        <div class="editor-round editor-round--playoff">
+          <div class="editor-round__title">${esc(column.title)}</div>
+          <div class="editor-round__matches">
+            ${column.list.map((match) => matchMarkup(tournament, match)).join('')}
+          </div>
+        </div>`).join('')}</div>`;
+    }
+
     const columns = [];
     for (let round = 0; round <= maxRound; round += 1) {
       const list = tournament.matches
@@ -618,6 +823,10 @@
 
   function tournamentMetaText(tournament) {
     const dateText = tournament.startsAt ? ` · ${startLabel(tournament.startsAt)}` : '';
+    if (hasGroupStage(tournament)) {
+      const groups = new Set(tournament.matches.filter(isGroupMatch).map((match) => match.group || 'A')).size;
+      return `${tournament.teams.length} ${App.pluralTeams(tournament.teams.length)} · ${groups} ${App.plural(groups, 'группа', 'группы', 'групп')} по 3 + плей-офф${dateText}`;
+    }
     return tournament.matches.length
       ? `${tournament.teams.length} ${App.pluralTeams(tournament.teams.length)} · сетка на ${tournament.size || '—'}${dateText}`
       : `${tournament.teams.length} ${App.pluralTeams(tournament.teams.length)} · сетка не собрана${dateText}`;
@@ -1069,6 +1278,70 @@
       return;
     }
     if (tournament.matches.length && !window.confirm('Пересобрать сетку? Текущие результаты будут удалены.')) {
+      return;
+    }
+
+    // 12 команд (и 3/6): группы по 3, две лучшие выходят в плей-офф.
+    // Для 8, 16, 24, 32 и остальных чисел остаётся прежняя сетка.
+    if (usesGroupStage(tournament.teams.length)) {
+      const groupCount = tournament.teams.length / 3;
+      const groups = Array.from({ length: groupCount }, () => []);
+      tournament.teams.forEach((team, seedIndex) => {
+        const row = Math.floor(seedIndex / groupCount);
+        const position = seedIndex % groupCount;
+        const groupIndex = row % 2 === 0 ? position : groupCount - 1 - position;
+        groups[groupIndex].push(team);
+      });
+
+      const qualifiers = groupCount * 2;
+      const knockoutRounds = Math.round(Math.log2(qualifiers));
+      const totalRounds = knockoutRounds + 1;
+      const matches = [];
+      let matchIndex = 0;
+
+      groups.forEach((groupTeams, groupIndex) => {
+        const label = String.fromCharCode(65 + groupIndex);
+        [[0, 1], [0, 2], [1, 2]].forEach(([first, second]) => {
+          matches.push({
+            id: newId('match'),
+            round: 0,
+            index: matchIndex++,
+            stage: 'group',
+            group: label,
+            team1Id: groupTeams[first]?.id || null,
+            team2Id: groupTeams[second]?.id || null,
+            score1: null,
+            score2: null,
+            winnerId: null,
+            bestOf: defaultBestOf(tournament.game, 0, totalRounds)
+          });
+        });
+      });
+
+      for (let round = 1; round <= knockoutRounds; round += 1) {
+        const count = qualifiers / 2 ** round;
+        for (let index = 0; index < count; index += 1) {
+          matches.push({
+            id: newId('match'),
+            round,
+            index,
+            team1Id: null,
+            team2Id: null,
+            score1: null,
+            score2: null,
+            winnerId: null,
+            bestOf: defaultBestOf(tournament.game, round, totalRounds)
+          });
+        }
+      }
+
+      tournament.matches = matches;
+      tournament.size = tournament.teams.length;
+      if (tournament.status === 'open') tournament.status = 'live';
+      recalc(tournament);
+      renderTournaments();
+      markDirty();
+      App.toast('Сетка собрана: группы по 3 команды + плей-офф', 'ok');
       return;
     }
 

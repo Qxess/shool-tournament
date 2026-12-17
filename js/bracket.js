@@ -56,10 +56,13 @@
   }
 
   function renderMeta(tournament) {
+    const groupFormat = App.isGroupBracket(tournament);
     const rounds = App.bracketRoundCount(tournament) || tournament.rounds;
-    const roundsText = rounds
-      ? `${rounds} ${App.plural(rounds, 'раунд', 'раунда', 'раундов')}`
-      : 'сетка не собрана';
+    const roundsText = groupFormat
+      ? 'группы по 3 + плей-офф'
+      : rounds
+        ? `${rounds} ${App.plural(rounds, 'раунд', 'раунда', 'раундов')}`
+        : 'сетка не собрана';
     elements.meta.innerHTML = `
       <span class="status-badge status-badge--${App.esc(tournament.status)}">${App.esc(App.statusLabel(tournament.status))}</span>
       <span class="chip chip--${tournament.game === 'dota' ? 'dota' : 'cs'}">${App.esc(App.gameName(tournament.game))}</span>
@@ -71,6 +74,10 @@
     if (!elements.hint) return;
     const hasMatches = Boolean(tournament.matches && tournament.matches.length);
     elements.hint.hidden = !hasMatches;
+    if (!hasMatches) return;
+    elements.hint.textContent = App.isGroupBracket(tournament)
+      ? 'Групповой этап: команды делятся на группы по 3 и играют с двумя соперниками по группе; две лучшие команды из группы выходят в плей-офф. Сетку можно прокручивать вправо.'
+      : 'Сетку можно прокручивать вправо — колонки соответствуют раундам плей-офф.';
   }
 
   function renderPage(tournament) {
