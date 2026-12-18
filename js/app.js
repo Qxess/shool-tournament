@@ -28,6 +28,10 @@
     return Boolean(match && match.stage === 'group');
   }
 
+  function isThirdPlaceMatch(match) {
+    return Boolean(match && match.stage === 'third-place');
+  }
+
   // Таблица групп по 3 команды: победы, разница и сумма очков.
   // Пока в группе не сыграны все матчи, qualifiers пустые.
   function computeGroupStandings(matches) {
@@ -377,6 +381,8 @@
 
       const teamsById = new Map((tournament.teams || []).map((team) => [team.id, team]));
       const maxRound = Math.max(...tournament.matches.map((match) => match.round));
+      const thirdPlace = tournament.matches.find(isThirdPlaceMatch) || null;
+      const mainMatches = tournament.matches.filter((match) => !isThirdPlaceMatch(match));
 
       // Высота одной пары строк и вертикальный шаг сетки. Эти же значения
       // заданы в css/style.css (.match, .match__slot), поэтому сетка
@@ -390,7 +396,7 @@
       const visibleByRound = new Map();
 
       for (let round = 0; round <= maxRound; round += 1) {
-        const list = tournament.matches
+        const list = mainMatches
           .filter((match) => match.round === round)
           .slice()
           .sort((a, b) => a.index - b.index)
@@ -461,6 +467,10 @@
       layout(maxRound, 0, 0);
       const finalTop = tops.get(keyOf(maxRound, 0))
         ?? Math.max(0, (areaHeight - matchHeight) / 2);
+      const thirdTop = finalTop + matchHeight + 24;
+      const finalColumnHeight = thirdPlace
+        ? Math.max(areaHeight, thirdTop + matchHeight)
+        : areaHeight;
 
       const columns = [];
       for (let round = 0; round <= maxRound; round += 1) {
@@ -498,10 +508,31 @@
       const championName = tournament.champion ? tournament.champion.name : '';
       const championTop = finalTop + (matchHeight - 34) / 2;
 
+      let thirdMarkup = '';
+      if (thirdPlace) {
+        const thirdState = this.matchState(thirdPlace);
+        const thirdClasses = [
+          'match',
+          'match--third',
+          thirdState.className === 'done' ? 'match--done' : '',
+          thirdState.className === 'ready' ? 'match--ready' : ''
+        ].filter(Boolean).join(' ');
+        thirdMarkup = `
+          <div class="bracket-third-place__label" style="top:${thirdTop - 19}px">Матч за 3-е место</div>
+          <article class="${thirdClasses}"
+                   data-match="${this.esc(thirdPlace.id)}"
+                   data-third="1"
+                   style="top:${thirdTop}px"
+                   title="Bo${thirdPlace.bestOf} · Матч за 3-е место">
+            ${slotMarkup(thirdPlace, 1, thirdPlace.team1Id, thirdPlace.score1)}
+            ${slotMarkup(thirdPlace, 2, thirdPlace.team2Id, thirdPlace.score2)}
+          </article>`;
+      }
+
       container.innerHTML = columns.map((column) => `
         <div class="bracket-round" data-round="${column.round}">
           <div class="bracket-round__title">${this.esc(column.title)}</div>
-          <div class="bracket-round__matches" style="height:${areaHeight}px">
+          <div class="bracket-round__matches" style="height:${column.round === maxRound ? finalColumnHeight : areaHeight}px">
             ${column.list.map((match) => {
               const state = this.matchState(match);
               const classes = [
@@ -520,6 +551,7 @@
                   ${slotMarkup(match, 2, match.team2Id, match.score2)}
                 </article>`;
             }).join('')}
+            ${column.round === maxRound ? thirdMarkup : ''}
           </div>
         </div>`).join('') + `
         <div class="bracket-round bracket-round--champion" data-round="${maxRound + 1}">
@@ -552,21 +584,23 @@
         .sort((a, b) => a.round - b.round || a.index - b.index);
       const standings = computeGroupStandings(allMatches);
       const labels = Array.from(standings.keys()).sort();
+      const thirdPlace = playoffMatches.find(isThirdPlaceMatch) || null;
+      const mainPlayoff = playoffMatches.filter((match) => !isThirdPlaceMatch(match));
 
       const matchHeight = 65;
       const matchGap = 16;
       const unit = matchHeight + matchGap;
 
-      const baseRound = playoffMatches.length
-        ? Math.min(...playoffMatches.map((match) => match.round))
+      const baseRound = mainPlayoff.length
+        ? Math.min(...mainPlayoff.map((match) => match.round))
         : 0;
-      const maxRound = playoffMatches.length
-        ? Math.max(...playoffMatches.map((match) => match.round))
+      const maxRound = mainPlayoff.length
+        ? Math.max(...mainPlayoff.map((match) => match.round))
         : 0;
 
       const visibleByRound = new Map();
       for (let round = baseRound; round <= maxRound; round += 1) {
-        const list = playoffMatches
+        const list = mainPlayoff
           .filter((match) => match.round === round)
           .slice()
           .sort((a, b) => a.index - b.index);
@@ -577,8 +611,8 @@
         if (round <= baseRound) return 1;
         return 2 ** (round - baseRound);
       };
-      const rootWeight = playoffMatches.length ? weightOf(maxRound) : 1;
-      const areaHeight = playoffMatches.length ? rootWeight * unit - matchGap : 0;
+      const rootWeight = mainPlayoff.length ? weightOf(maxRound) : 1;
+      const areaHeight = mainPlayoff.length ? rootWeight * unit - matchGap : 0;
       const tops = new Map();
 
       const layout = (round, index, top) => {
@@ -595,7 +629,14 @@
         return center;
       };
 
-      if (playoffMatches.length) layout(maxRound, 0, 0);
+      if (mainPlayoff.length) layout(maxRound, 0, 0);
+      const finalTop = mainPlayoff.length
+        ? (tops.get(`${maxRound}:0`) ?? Math.max(0, (areaHeight - matchHeight) / 2))
+        : 0;
+      const thirdTop = finalTop + matchHeight + 24;
+      const finalColumnHeight = thirdPlace
+        ? Math.max(areaHeight, thirdTop + matchHeight)
+        : areaHeight;
 
       const slotMarkup = (match, slotNumber, teamId, score) => {
         const team = teamId ? teamsById.get(teamId) : null;
@@ -618,10 +659,11 @@
           </div>`;
       };
 
-      const matchCard = (match, attributes) => {
+      const matchCard = (match, attributes, extraClass = '') => {
         const state = this.matchState(match);
         const classes = [
           'match',
+          extraClass,
           state.className === 'done' ? 'match--done' : '',
           state.className === 'ready' ? 'match--ready' : ''
         ].filter(Boolean).join(' ');
@@ -634,6 +676,10 @@
             ${slotMarkup(match, 2, match.team2Id, match.score2)}
           </article>`;
       };
+
+      const thirdMarkup = thirdPlace ? `
+        <div class="bracket-third-place__label" style="top:${thirdTop - 19}px">Матч за 3-е место</div>
+        ${matchCard(thirdPlace, `data-third="1" style="top:${thirdTop}px"`, 'match--third')}` : '';
 
       const groupColumns = labels.map((label) => {
         const entry = standings.get(label);
@@ -670,24 +716,23 @@
       for (let round = baseRound; round <= maxRound; round += 1) {
         const list = visibleByRound.get(round) || [];
         if (!list.length) continue;
+        const isFinalColumn = round === maxRound;
         playoffColumns.push(`
           <div class="bracket-round bracket-round--playoff${round === baseRound ? ' bracket-round--playoff-start' : ''}" data-round="${round}">
             <div class="bracket-round__title">${this.esc(this.roundTitleFor(round, maxRound))}</div>
-            <div class="bracket-round__matches" style="height:${areaHeight}px">
+            <div class="bracket-round__matches" style="height:${isFinalColumn ? finalColumnHeight : areaHeight}px">
               ${list.map((match) => matchCard(
                 match,
                 `data-round="${round}" data-index="${match.index}" style="top:${tops.get(`${round}:${match.index}`) ?? 0}px"`
               )).join('')}
+              ${isFinalColumn ? thirdMarkup : ''}
             </div>
           </div>`);
       }
 
       const championName = tournament.champion ? tournament.champion.name : '';
-      const finalTop = playoffMatches.length
-        ? (tops.get(`${maxRound}:0`) ?? Math.max(0, (areaHeight - matchHeight) / 2))
-        : 0;
       const championTop = finalTop + (matchHeight - 34) / 2;
-      const championColumn = playoffMatches.length ? `
+      const championColumn = mainPlayoff.length ? `
         <div class="bracket-round bracket-round--champion" data-round="${maxRound + 1}">
           <div class="bracket-round__title">Чемпион</div>
           <div class="bracket-round__matches" style="height:${areaHeight}px">
