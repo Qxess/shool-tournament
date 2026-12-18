@@ -328,6 +328,55 @@
   font-size: 0.72rem;
 }
 
+.editor-team__players {
+  min-width: 0;
+}
+
+.editor-player-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.editor-player {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.editor-player__num {
+  flex: 0 0 18px;
+  color: var(--muted);
+  font-family: var(--mono, monospace);
+  font-size: 0.72rem;
+  text-align: right;
+}
+
+.editor-player__input {
+  flex: 1;
+  min-width: 0;
+}
+
+.editor-player__remove {
+  flex: 0 0 38px;
+  min-height: 42px;
+  padding: 0;
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.editor-player-empty {
+  padding: 10px;
+  border: 1px dashed var(--line);
+  border-radius: var(--radius);
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.editor-team__players > .btn {
+  align-self: flex-start;
+}
+
 .editor-empty {
   padding: 18px;
   border: 1px dashed var(--line-strong);
@@ -342,6 +391,13 @@
   gap: 16px;
   overflow-x: auto;
   padding-bottom: 8px;
+}
+
+.editor-bracket-note {
+  margin-bottom: 10px;
+  color: var(--muted);
+  font-size: 0.78rem;
+  line-height: 1.45;
 }
 
 .editor-round {
@@ -433,6 +489,21 @@
   background: var(--bg-2);
 }
 
+.editor-match--third {
+  border-style: dashed;
+  border-color: var(--line-strong);
+}
+
+.editor-match__label {
+  margin-bottom: 6px;
+  color: var(--accent);
+  font-family: var(--mono, monospace);
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
 .editor-match__row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 42px 8px 42px minmax(0, 1fr);
@@ -447,6 +518,20 @@
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.editor-match__team--select {
+  width: 100%;
+  min-width: 0;
+  padding: 4px 6px;
+  border: 1px solid var(--line);
+  font-size: 0.76rem;
+  text-overflow: ellipsis;
+}
+
+.editor-match__team--select.is-empty {
+  color: var(--muted-2);
+  font-weight: 400;
 }
 
 .editor-match__team.is-empty {
