@@ -534,6 +534,12 @@
   font-weight: 400;
 }
 
+.editor-match__team--select.is-manual {
+  border-color: rgba(255, 207, 0, 0.55);
+  box-shadow: inset 0 0 0 1px rgba(255, 207, 0, 0.18);
+  color: var(--ink);
+}
+
 .editor-match__team.is-empty {
   color: var(--muted-2);
   font-weight: 400;
