@@ -9,6 +9,7 @@
       collapseByeRounds,
       groupTeamIds,
       applyGroupTeams,
+      isGroupPlayoffMatch,
       changeMatchTeam,
       playersMarkup
     };
@@ -218,6 +219,19 @@
     return Boolean(tournament && Array.isArray(tournament.matches) && tournament.matches.some(isGroupMatch));
   }
 
+  // Первый раунд плей-офф группового турнира (для 12 команд — 1/4 финала).
+  // Только в нём разрешён ручной выбор команд поверх автоматических слотов.
+  function isGroupPlayoffMatch(tournament, match) {
+    return Boolean(
+      tournament
+      && hasGroupStage(tournament)
+      && match
+      && match.round === 1
+      && !isGroupMatch(match)
+      && !isThirdPlaceMatch(match)
+    );
+  }
+
   // Групповой формат для чисел команд, не кратных 8, где из групп по 3
   // выходит ровно степень двойки команд: 3, 6 и 12 команд.
   function usesGroupStage(teamCount) {
@@ -378,12 +392,76 @@
       const count = roundSizes[round] || 0;
 
       if (groups && round === 1) {
-        const slots = groupQualifierSlots(computeGroupStandings(matches));
+        const autoSlots = groupQualifierSlots(computeGroupStandings(matches));
+        const positional = [];
         for (let index = 0; index < count; index += 1) {
           const match = byKey.get(`1:${index}`);
           if (!match || isThirdPlaceMatch(match)) continue;
-          match.team1Id = slots[index * 2] ?? null;
-          match.team2Id = slots[index * 2 + 1] ?? null;
+          positional.push(
+            { match, value: 'team1Id', flag: 'manualTeam1', autoPos: index * 2 },
+            { match, value: 'team2Id', flag: 'manualTeam2', autoPos: index * 2 + 1 }
+          );
+        }
+
+        const previous = positional.map((slot) => slot.match[slot.value] || null);
+        const used = new Set();
+        const manual = new Map();
+
+        // Ручной выбор из редактора имеет приоритет над автослотами.
+        // Некорректный или повторяющийся ручной выбор снимаем.
+        positional.forEach((slot, position) => {
+          if (!slot.match[slot.flag]) return;
+          const teamId = slot.match[slot.value] || null;
+          if (!teamId || used.has(teamId)) {
+            slot.match[slot.flag] = false;
+            return;
+          }
+          used.add(teamId);
+          manual.set(position, teamId);
+        });
+
+        // Остальные слоты заполняем по итогам групп, не допуская дублей.
+        // Сначала резервируем «родной» автослот за каждым незакреплённым
+        // матчем, чтобы ручной выбор не сдвигал чужие слоты цепочкой.
+        const assigned = new Map();
+        const pending = [];
+        positional.forEach((slot, position) => {
+          if (manual.has(position)) {
+            assigned.set(position, manual.get(position));
+            return;
+          }
+          const direct = autoSlots[slot.autoPos] ?? null;
+          if (!direct) {
+            assigned.set(position, null);
+            return;
+          }
+          if (!used.has(direct)) {
+            used.add(direct);
+            assigned.set(position, direct);
+          } else {
+            pending.push({ slot, position });
+          }
+        });
+
+        pending.forEach(({ slot, position }) => {
+          const candidate = autoSlots.find((item) => item && !used.has(item)) ?? null;
+          if (candidate) used.add(candidate);
+          assigned.set(position, candidate);
+        });
+
+        positional.forEach((slot, position) => {
+          slot.match[slot.value] = assigned.get(position) ?? null;
+        });
+
+        positional.forEach((slot, position) => {
+          if ((slot.match[slot.value] || null) !== previous[position]) {
+            clearMatchResult(slot.match);
+          }
+        });
+
+        for (let index = 0; index < count; index += 1) {
+          const match = byKey.get(`1:${index}`);
+          if (!match || isThirdPlaceMatch(match)) continue;
           clearInvalid(match);
         }
         continue;
@@ -508,6 +586,8 @@
     } else if (isThirdPlaceMatch(match)) {
       normalized.stage = 'third-place';
     }
+    if (match?.manualTeam1) normalized.manualTeam1 = true;
+    if (match?.manualTeam2) normalized.manualTeam2 = true;
     return normalized;
   }
 
@@ -616,7 +696,9 @@
           winnerId: match.winnerId || null,
           ...(match.stage === 'group'
             ? { stage: 'group', group: match.group || 'A' }
-            : (isThirdPlaceMatch(match) ? { stage: 'third-place' } : {}))
+            : (isThirdPlaceMatch(match) ? { stage: 'third-place' } : {})),
+          ...(match.manualTeam1 ? { manualTeam1: true } : {}),
+          ...(match.manualTeam2 ? { manualTeam2: true } : {})
         }));
 
       const prepared = { ...tournament, teams, matches };
@@ -814,7 +896,7 @@
     if (next) current.replaceWith(next);
   }
 
-  function matchTeamMarkup(tournament, match, slotNumber, team, editable) {
+  function matchTeamMarkup(tournament, match, slotNumber, team, editable, autoSlots = null) {
     const emptyName = () => {
       if (isGroupMatch(match) || match.round !== 0) return 'Ожидает соперника';
       return 'Свободный слот';
@@ -824,25 +906,50 @@
       return `<div class="editor-match__team${rightClass} ${team ? '' : 'is-empty'}" title="${esc(team?.name || emptyName())}">${esc(team?.name || emptyName())}</div>`;
     }
 
+    const isPlayoff = isGroupPlayoffMatch(tournament, match);
+    const manualKey = slotNumber === 1 ? 'manualTeam1' : 'manualTeam2';
+    const manual = isPlayoff && Boolean(match[manualKey]);
     const currentId = slotNumber === 1 ? match.team1Id : match.team2Id;
+    const autoId = isPlayoff && Array.isArray(autoSlots)
+      ? autoSlots[(Number(match.index) || 0) * 2 + (slotNumber - 1)] || null
+      : null;
+    const autoTeam = autoId ? findTeam(tournament, autoId) : null;
+    const autoName = autoTeam ? autoTeam.name : 'не определена';
+
+    let emptyLabel;
+    if (isPlayoff) {
+      emptyLabel = manual ? '— Вернуть авто —' : `— Авто: ${team?.name || autoName} —`;
+    } else {
+      emptyLabel = isGroupMatch(match) ? '— Не выбрано —' : '— Свободный слот —';
+    }
+    const emptySelected = isPlayoff ? !manual : !currentId;
     const options = tournament.teams.map((item) => `
-      <option value="${esc(item.id)}" ${item.id === currentId ? 'selected' : ''}>${esc(item.name)}</option>`).join('');
-    const emptyLabel = isGroupMatch(match) ? '— Не выбрано —' : '— Свободный слот —';
+      <option value="${esc(item.id)}" ${!emptySelected && item.id === currentId ? 'selected' : ''}>${esc(item.name)}</option>`).join('');
+    const classes = [
+      'select',
+      'editor-match__team',
+      'editor-match__team--select',
+      slotNumber === 2 ? 'editor-match__team--right' : '',
+      team ? '' : 'is-empty',
+      isPlayoff && manual ? 'is-manual' : ''
+    ].filter(Boolean).join(' ');
+    const manualNote = isPlayoff ? (manual ? ' · выбрано вручную' : ' · по итогам групп') : '';
     return `
-      <select class="select editor-match__team editor-match__team--select${slotNumber === 2 ? ' editor-match__team--right' : ''}${team ? '' : ' is-empty'}"
+      <select class="${classes}"
               data-team-slot="${slotNumber}"
               aria-label="Команда ${slotNumber === 1 ? 'слева' : 'справа'}"
-              title="${esc(team?.name || emptyName())}">
-        <option value="" ${currentId ? '' : 'selected'}>${emptyLabel}</option>
+              title="${esc((team?.name || emptyName()) + manualNote)}">
+        <option value="" ${emptySelected ? 'selected' : ''}>${esc(emptyLabel)}</option>
         ${options}
       </select>`;
   }
 
-  function matchMarkup(tournament, match) {
+  function matchMarkup(tournament, match, autoSlots = null) {
     const team1 = findTeam(tournament, match.team1Id);
     const team2 = findTeam(tournament, match.team2Id);
     const winner = findTeam(tournament, match.winnerId);
-    const editable = match.round === 0 && !isThirdPlaceMatch(match);
+    const groupPlayoff = isGroupPlayoffMatch(tournament, match);
+    const editable = (match.round === 0 && !isThirdPlaceMatch(match)) || groupPlayoff;
     const score1 = match.score1 === null ? '' : match.score1;
     const score2 = match.score2 === null ? '' : match.score2;
     const hasResult = match.score1 !== null || match.score2 !== null;
@@ -853,11 +960,11 @@
       <article class="editor-match${thirdClass}" data-match="${esc(match.id)}">
         ${isThirdPlaceMatch(match) ? '<div class="editor-match__label">Матч за 3-е место</div>' : ''}
         <div class="editor-match__row">
-          ${matchTeamMarkup(tournament, match, 1, team1, editable)}
+          ${matchTeamMarkup(tournament, match, 1, team1, editable, autoSlots)}
           <input class="input editor-score" type="number" min="0" max="9" inputmode="numeric" data-score="1" value="${score1}" aria-label="Счёт первой команды">
           <span class="editor-match__sep">:</span>
           <input class="input editor-score" type="number" min="0" max="9" inputmode="numeric" data-score="2" value="${score2}" aria-label="Счёт второй команды">
-          ${matchTeamMarkup(tournament, match, 2, team2, editable)}
+          ${matchTeamMarkup(tournament, match, 2, team2, editable, autoSlots)}
         </div>
         <div class="editor-match__meta">
           <select class="select" data-bestof aria-label="Формат матча">
@@ -880,6 +987,7 @@
 
     if (hasGroupStage(tournament)) {
       const standings = computeGroupStandings(tournament.matches);
+      const autoPlayoffSlots = groupQualifierSlots(standings);
       const labels = Array.from(standings.keys()).sort();
       const groupMatches = tournament.matches
         .filter(isGroupMatch)
@@ -927,7 +1035,7 @@
         <div class="editor-round editor-round--playoff">
           <div class="editor-round__title">${esc(column.title)}</div>
           <div class="editor-round__matches">
-            ${column.list.map((match) => matchMarkup(tournament, match)).join('')}
+            ${column.list.map((match) => matchMarkup(tournament, match, autoPlayoffSlots)).join('')}
           </div>
         </div>`).join('')}</div>`;
     }
@@ -964,6 +1072,9 @@
   function tournamentMarkup(tournament) {
     const isOpen = state.openIds.has(tournament.id);
     const summaryMeta = tournamentMetaText(tournament);
+    const bracketNote = hasGroupStage(tournament)
+      ? 'В группах и первом раунде плей-офф (четвертьфинале) команды можно менять в списках — таблицы и следующие раунды пересчитаются автоматически. Ручной выбор в плей-офф сохраняется при пересчёте; пункт «Вернуть авто» возвращает команду по итогам групп. Матч за 3-е место заполняется проигравшими полуфиналов.'
+      : 'В первом раунде команды можно менять в списках — следующие раунды и матч за 3-е место пересчитаются автоматически.';
 
     return `
       <details class="editor-tournament" data-id="${esc(tournament.id)}" ${isOpen ? 'open' : ''}>
@@ -1025,7 +1136,7 @@
             </div>
           </div>
           <div class="editor-bracket-slot">
-            <div class="editor-bracket-note">В группах и первом раунде команды в матчах можно менять в списках — таблицы и плей-офф пересчитаются автоматически. Матч за 3-е место заполняется проигравшими полуфиналов.</div>
+            <div class="editor-bracket-note">${esc(bracketNote)}</div>
             ${bracketMarkup(tournament)}
           </div>
 
@@ -1376,8 +1487,14 @@
     tournament.teams = tournament.teams.filter((item) => item.id !== team.id);
 
     for (const match of tournament.matches) {
-      if (match.team1Id === team.id) match.team1Id = null;
-      if (match.team2Id === team.id) match.team2Id = null;
+      if (match.team1Id === team.id) {
+        match.team1Id = null;
+        match.manualTeam1 = false;
+      }
+      if (match.team2Id === team.id) {
+        match.team2Id = null;
+        match.manualTeam2 = false;
+      }
       if (match.winnerId === team.id) {
         match.winnerId = null;
         match.score1 = null;
@@ -1631,15 +1748,80 @@
     return groupMatches;
   }
 
+  function playoffSlotPositions(tournament) {
+    const list = tournament.matches
+      .filter((match) => match.round === 1 && !isGroupMatch(match) && !isThirdPlaceMatch(match))
+      .slice()
+      .sort((a, b) => a.index - b.index);
+    const positions = [];
+    for (const match of list) {
+      positions.push({ match, slotNumber: 1 });
+      positions.push({ match, slotNumber: 2 });
+    }
+    return positions;
+  }
+
+  // Ручной выбор команды в первом раунде плей-офф группового турнира.
+  // Выбранный слот закрепляется за командой (manualTeam1/2). Если команда
+  // уже стоит в другом слоте, слоты меняются участниками; ручной флаг
+  // остаётся только у явно изменённого слота, а остальные пересчитываются
+  // по итогам групп. Пустое значение возвращает автослот.
+  function changePlayoffTeam(tournament, match, slotNumber, newId) {
+    const valueKey = slotNumber === 1 ? 'team1Id' : 'team2Id';
+    const flagKey = slotNumber === 1 ? 'manualTeam1' : 'manualTeam2';
+    const oldId = match[valueKey] || null;
+    const targetId = newId || null;
+
+    if (!targetId) {
+      if (!match[flagKey]) return false;
+      match[flagKey] = false;
+      return true;
+    }
+
+    if (targetId === oldId) {
+      if (match[flagKey]) return false;
+      match[flagKey] = true;
+      return true;
+    }
+
+    const occupant = playoffSlotPositions(tournament).find(({ match: other, slotNumber: otherSlot }) => (
+      (otherSlot === 1 ? other.team1Id : other.team2Id) === targetId
+    ));
+
+    if (occupant && !oldId) {
+      App.toast('Команда уже стоит в другой позиции плей-офф — сначала освободите её слот', 'error');
+      return false;
+    }
+
+    match[valueKey] = targetId;
+    match[flagKey] = true;
+    clearMatchResult(match);
+
+    if (occupant && occupant.match !== match) {
+      const other = occupant.match;
+      const otherValueKey = occupant.slotNumber === 1 ? 'team1Id' : 'team2Id';
+      const otherFlagKey = occupant.slotNumber === 1 ? 'manualTeam1' : 'manualTeam2';
+      const wasManual = Boolean(other[otherFlagKey]);
+      if ((other[otherValueKey] || null) !== oldId) {
+        other[otherValueKey] = oldId;
+        clearMatchResult(other);
+      }
+      if (wasManual && oldId) other[otherFlagKey] = true;
+      else delete other[otherFlagKey];
+    }
+    return true;
+  }
+
   // Меняет участника матча. В группах состав всегда остаётся ровно из трёх
   // команд: замена пересобирает все пары группы, а команда из другой группы
-  // меняется с выбранной местами. В обычной сетке команды первого раунда
-  // меняются местами между слотами.
+  // меняется с выбранной местами. В первом раунде плей-офф группового
+  // турнира ручной выбор закрепляется за слотом. В обычной сетке команды
+  // первого раунда меняются местами между слотами.
   function changeMatchTeam(tournament, match, slotNumber, teamId) {
     const slotKey = slotNumber === 1 ? 'team1Id' : 'team2Id';
     const oldId = match[slotKey] || null;
     const newId = teamId || null;
-    if (oldId === newId) return false;
+    if (oldId === newId && !isGroupPlayoffMatch(tournament, match)) return false;
 
     if (isGroupMatch(match)) {
       const groupLabel = String(match.group || 'A');
@@ -1687,6 +1869,10 @@
       return true;
     }
 
+    if (isGroupPlayoffMatch(tournament, match)) {
+      return changePlayoffTeam(tournament, match, slotNumber, newId);
+    }
+
     const firstRound = tournament.matches.filter((item) => item.round === 0 && !isThirdPlaceMatch(item));
     if (newId) {
       const occupant = firstRound.find((item) => item.team1Id === newId || item.team2Id === newId);
@@ -1705,6 +1891,15 @@
     return true;
   }
 
+  function matchSlotValue(tournament, match, slotNumber) {
+    const valueKey = slotNumber === 1 ? 'team1Id' : 'team2Id';
+    if (isGroupPlayoffMatch(tournament, match)) {
+      const flagKey = slotNumber === 1 ? 'manualTeam1' : 'manualTeam2';
+      if (!match[flagKey]) return '';
+    }
+    return match[valueKey] || '';
+  }
+
   function updateMatchTeam(tournament, matchElement, select, details) {
     const match = tournament.matches.find((item) => item.id === matchElement.dataset.match);
     if (!match) return;
@@ -1712,7 +1907,7 @@
     if (!changeMatchTeam(tournament, match, slotNumber, select.value || null)) {
       // Замена отклонена (дубль в группе или нет места) — возвращаем
       // выпадающий список к фактическому участнику матча.
-      select.value = (slotNumber === 1 ? match.team1Id : match.team2Id) || '';
+      select.value = matchSlotValue(tournament, match, slotNumber);
       return;
     }
     recalc(tournament);
