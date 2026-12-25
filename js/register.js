@@ -1,24 +1,17 @@
 /* ============================================================================
    НАСТРОЙКИ ОТПРАВКИ ЗАЯВОК В TELEGRAM
    ----------------------------------------------------------------------------
-   Из российских сетей api.telegram.org часто заблокирован, поэтому браузер
-   не может отправить сообщение напрямую. Заявки идут через посредника —
-   функцию Netlify из папки netlify/ проекта. Токен бота хранится в
-   переменных окружения Netlify, а не в этом файле.
+   Браузер не обращается к Telegram напрямую и не хранит токен бота: заявка
+   уходит на серверный посредник (Netlify Functions из папки netlify/), где
+   токен лежит только в переменных окружения. Посредник сам проверяет заявку,
+   собирает и экранирует текст сообщения.
 
    1. Разверните посредника (инструкция — netlify/README.md).
    2. Напишите боту /start, иначе он не сможет присылать сообщения.
    3. Вставьте адрес посредника в TG_RELAY_URL ниже. Его же можно указать в
       редакторе сайта: блок «Заявки в Telegram», затем сохранить site.json.
-
-   Резервный вариант — прямая отправка (работает только без блокировки
-   Telegram, например через VPN). Для него заполните TG_BOT_TOKEN и
-   TG_CHAT_ID. Файл публичный: не публикуйте токен основного бота, а если
-   он попал в чужие руки — перевыпустите его в @BotFather.
    ========================================================================== */
 const TG_RELAY_URL = 'ВСТАВЬТЕ_АДРЕС_ПОСРЕДНИКА';
-const TG_BOT_TOKEN = '';
-const TG_CHAT_ID = '';
 
 (function () {
   const ui = {
@@ -39,7 +32,7 @@ const TG_CHAT_ID = '';
     tournaments: [],
     site: null,
     telegramUrl: '',
-    bot: { relay: '', token: '', chatId: '', ready: false }
+    bot: { relay: '', ready: false }
   };
 
   const PLACEHOLDER = /ВСТАВЬТЕ|PASTE|YOUR_|CHAT_ID_СЮДА|АДРЕС_WORKER|АДРЕС_ПОСРЕДНИКА/i;
@@ -48,22 +41,12 @@ const TG_CHAT_ID = '';
     // Адрес посредника в начале файла имеет приоритет. Если он не заполнен,
     // берём значение из редактора (data/site.json) — так форма продолжает
     // работать, даже если посредника настроили через админку.
+    // Токены и ID чата в браузер не передаются: они живут только на сервере.
     const relayConstant = String(TG_RELAY_URL || '').trim().replace(/\/+$/, '');
     const relay = relayConstant && !PLACEHOLDER.test(relayConstant)
       ? relayConstant
       : String(site?.relayUrl || '').trim().replace(/\/+$/, '');
-
-    // Резервный вариант — прямая отправка в Telegram.
-    const tokenConstant = String(TG_BOT_TOKEN || '').trim();
-    const chatConstant = String(TG_CHAT_ID || '').trim();
-    const token = tokenConstant && !PLACEHOLDER.test(tokenConstant)
-      ? tokenConstant
-      : String(site?.botToken || '').trim();
-    const chatId = chatConstant && !PLACEHOLDER.test(chatConstant)
-      ? chatConstant
-      : String(site?.botChatId || '').trim();
-
-    return { relay, token, chatId, ready: Boolean(relay || (token && chatId)) };
+    return { relay, ready: Boolean(relay) };
   }
 
   function renderContacts() {
@@ -186,90 +169,33 @@ const TG_CHAT_ID = '';
     return '';
   }
 
-  function escapeTelegram(value) {
-    return String(value ?? '').replace(/[&<>]/g, (character) => ({
-      '&': '&amp;',
-      '<': '&lt;',
-      '>': '&gt;'
-    }[character]));
-  }
-
-  function buildText(tournament, teamName, captain, roster) {
-    const esc = escapeTelegram;
-    const lines = [
-      '🏆 <b>Новая заявка на турнир</b>',
-      '',
-      `<b>Турнир:</b> ${esc(App.gameName(tournament.game))} · ${esc(tournament.name)}`,
-      `<b>Команда:</b> ${esc(teamName)}`,
-      `<b>Капитан:</b> ${esc(captain)}`,
-      '',
-      '<b>Основной состав</b>',
-      ...roster.main.map((player, index) => `${index + 1}. ${esc(player.nick)} — ${esc(player.grade)}`)
-    ];
-
-    if (roster.subs.length) {
-      lines.push(
-        '',
-        '<b>Запасные</b>',
-        ...roster.subs.map((player, index) => `${index + 1}. ${esc(player.nick)} — ${esc(player.grade)}`)
-      );
-    }
-
-    lines.push('', `<i>Отправлено с сайта «${esc(state.site?.siteName || 'Лига школы №149')}»</i>`);
-    return lines.join('\n');
-  }
-
-  async function sendToBot(text, application) {
-    const { relay, token, chatId } = state.bot;
-
-    if (relay) {
-      try {
-        const response = await fetch(`${relay}/send`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text, application })
-        });
-        const result = await response.json().catch(() => null);
-        if (result?.ok) return { ok: true };
-        return {
-          ok: false,
-          error: result?.error || `Сервер отправки ответил кодом ${response.status}.`
-        };
-      } catch {
-        return {
-          ok: false,
-          error: 'Не удалось связаться с сервером отправки. Проверьте интернет и попробуйте ещё раз.'
-        };
-      }
-    }
-
-    if (!token || !chatId) {
+  async function sendToBot(application) {
+    const { relay } = state.bot;
+    if (!relay) {
       return {
         ok: false,
-        error: 'отправка не настроена. Укажите адрес посредника в js/register.js.'
+        error: 'отправка не настроена. Укажите адрес посредника в js/register.js или в редакторе сайта.'
       };
     }
 
-    const endpoint = `https://api.telegram.org/bot${token}/sendMessage`;
-    const body = new URLSearchParams({
-      chat_id: chatId,
-      text,
-      parse_mode: 'HTML',
-      disable_web_page_preview: 'true'
-    });
-
+    // На сервер уходит только структурированная заявка. Текст сообщения и
+    // HTML-экранирование — на стороне посредника, браузер им не доверяет.
     try {
-      const response = await fetch(endpoint, { method: 'POST', body });
+      const response = await fetch(`${relay}/send`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ application })
+      });
       const result = await response.json().catch(() => null);
-      if (result?.ok) return { ok: true };
+      if (result?.ok) return { ok: true, warning: result.warning || '' };
       return {
         ok: false,
-        error: result?.description || `Telegram ответил кодом ${response.status}.`
+        error: result?.error || `Сервер отправки ответил кодом ${response.status}.`
       };
     } catch {
       return {
         ok: false,
-        error: 'Проверьте интернет и попробуйте ещё раз.'
+        error: 'Не удалось связаться с сервером отправки. Проверьте интернет и попробуйте ещё раз.'
       };
     }
   }
@@ -345,7 +271,6 @@ const TG_CHAT_ID = '';
       main,
       subs: subs.filter((player) => player.nick)
     };
-    const text = buildText(tournament, teamName, captain, roster);
     const application = {
       tournamentId: tournament.id,
       tournamentName: tournament.name,
@@ -359,7 +284,7 @@ const TG_CHAT_ID = '';
 
     setBusy(true);
     try {
-      const result = await sendToBot(text, application);
+      const result = await sendToBot(application);
       if (result.ok) {
         showNotice(
           result.warning

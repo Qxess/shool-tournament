@@ -238,10 +238,9 @@
     },
 
     botReady(site) {
-      return Boolean(
-        String(site?.relayUrl || '').trim()
-        || (String(site?.botToken || '').trim() && String(site?.botChatId || '').trim())
-      );
+      // Токен бота в браузер не попадает: форма шлёт заявку только через
+      // серверного посредника (Netlify), адрес которого лежит в site.json.
+      return Boolean(String(site?.relayUrl || '').trim());
     },
 
     statusLabel(status) {

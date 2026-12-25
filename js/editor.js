@@ -48,8 +48,6 @@
     telegram: '',
     botLink: '',
     relayUrl: '',
-    botToken: '',
-    botChatId: '',
     footerNote: 'Внутренние турниры школы №149, Красноярск. Организатор свяжется с капитаном команды.'
   };
 
@@ -617,8 +615,9 @@
     site.telegram = String(site.telegram || '').replace(/^@/, '').trim();
     site.botLink = String(site.botLink || '').trim();
     site.relayUrl = String(site.relayUrl || '').trim().replace(/\/+$/, '');
-    site.botToken = String(site.botToken || '').trim();
-    site.botChatId = String(site.botChatId || '').trim();
+    // Старые поля прямой отправки в Telegram в браузере не нужны.
+    delete site.botToken;
+    delete site.botChatId;
 
     return {
       site,
@@ -1985,11 +1984,14 @@
         if (linkInput) linkInput.value = site.botLink;
       }
 
+      // Проверочное сообщение собирает посредник: браузер не присылает
+      // произвольный HTML, только название сайта.
       const send = await requestRelay(`${relay}/send`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          text: `Проверка связи с сайтом «${site.siteName || 'Лига школы №149'}»`
+          test: true,
+          siteName: site.siteName || 'Лига школы №149'
         })
       });
       if (!send.ok) {
